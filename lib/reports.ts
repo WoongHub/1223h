@@ -1,3 +1,4 @@
+import type { CoinResult } from "./coins";
 import type { Report, ReportStatus } from "./types";
 import type { PositionReading } from "./geo";
 
@@ -19,11 +20,12 @@ export async function getRemaining() {
 
 export class LimitError extends Error {}
 
+/** 제보를 올리고 받은 코인을 돌려준다. 비회원이면 null. */
 export async function addReport(input: {
   placeId: string;
   status: ReportStatus;
   location?: PositionReading;
-}) {
+}): Promise<CoinResult | null> {
   const response = await fetch("/api/reports", {
     method: "POST",
     headers: {"Content-Type":"application/json"},
@@ -31,7 +33,9 @@ export async function addReport(input: {
   });
   if (response.status === 429) throw new LimitError((await response.json()).message);
   if (!response.ok) throw new Error("제보 등록 실패");
+  const { coins } = (await response.json()) as { coins: CoinResult | null };
   listeners.forEach((notify) => notify());
+  return coins;
 }
 
 /** 제보가 바뀔 때마다 onChange를 부른다. 반환값을 부르면 구독이 끝난다. */
