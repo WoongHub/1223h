@@ -75,9 +75,10 @@ export async function saveReport(
   placeId: string,
   status: ReportStatus,
   reporter: Reporter,
+  expiry?: string,
 ): Promise<{ limited: true } | { limited: false; coins: CoinResult | null }> {
   const now = new Date();
-  const expiresAt = getExpiresAt(status, now).toISOString();
+  const expiresAt = expiry ?? getExpiresAt(status, now).toISOString();
   const userId = "userId" in reporter ? reporter.userId : null;
   const guestId = "guestId" in reporter ? reporter.guestId : null;
 
@@ -123,10 +124,10 @@ function sample(id: string, placeId: string, status: ReportStatus, minutesAgo: n
 
 const shared = globalThis as typeof globalThis & { campusReportList?: StoredReport[] };
 const memory = (shared.campusReportList ??= [
-  sample("s1", "student-hall-cafeteria", "sold_out", 12),
-  sample("s2", "student-hall-cafeteria", "sold_out", 18),
-  sample("s3", "library-printer", "unavailable", 35),
-  sample("s4", "sample-cafe", "crowd_high", 5),
-  sample("s5", "reading-room-1", "crowd_low", 9),
-  sample("s6", "sample-gimbap", "crowd_mid", 14),
+  sample("s1", "cu-student", "sold_out", 12),
+  sample("s2", "cu-student", "sold_out", 18),
+  sample("s3", "emart-yulgok", "unavailable", 35),
+  sample("s4", "cu-ai", "crowd_high", 5),
+  sample("s5", "dongcheon-gwan-library", "crowd_low", 9),
+  sample("s6", "emart-gwang", "crowd_mid", 14),
 ]);

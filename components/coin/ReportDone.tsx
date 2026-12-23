@@ -4,7 +4,7 @@ import { CoinIcon } from "./CoinIcon";
 import styles from "./coin.module.css";
 
 /** 제보 완료 화면. coins 가 null 이면 비회원. */
-export function ReportDone({ coins, placeId }: { coins: CoinResult | null; placeId: string }) {
+export function ReportDone({ coins, placeId, onMap }: { onMap?: () => void; coins: CoinResult | null; placeId: string }) {
   return (
     <main className="page">
       <div className={styles.done}>
@@ -32,7 +32,7 @@ export function ReportDone({ coins, placeId }: { coins: CoinResult | null; place
         )}
       </div>
       <div className="bottom">
-        <Link href="/" className="primary">지도에서 보기</Link>
+        {onMap ? <button className="primary" onClick={onMap}>지도에서 보기</button> : <Link href="/" className="primary">지도에서 보기</Link>}
         {coins !== null ? (
           <Link href="/coins" className={styles.secondary}>코인 내역 보기</Link>
         ) : (

@@ -28,14 +28,29 @@ export function getMyPosition(): Promise<PositionReading> {
       reject(new Error("이 브라우저는 위치를 지원하지 않아요"));
       return;
     }
+    let settled = false;
+    const timeoutId = window.setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      reject(new Error("위치 확인 시간이 초과됐어요"));
+    }, 10_000);
     navigator.geolocation.getCurrentPosition(
-      (p) =>
+      (p) => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timeoutId);
         resolve({
           lat: p.coords.latitude,
           lng: p.coords.longitude,
           accuracyMeters: p.coords.accuracy,
-        }),
-      reject,
+        });
+      },
+      (error) => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timeoutId);
+        reject(error);
+      },
       { enableHighAccuracy: true, timeout: 10_000 },
     );
   });
@@ -57,7 +72,7 @@ export function hasUsableGpsAccuracy(position: PositionReading): boolean {
   );
 }
 
-export function verifyPlaceLocation(position: PositionReading, place: LatLng) {
+export function verifyPlaceLocation(position: PositionReading, place: LatLng & { category?: string }) {
   const campusDistanceMeters = distanceMeters(position, CAMPUS_CENTER);
   const placeDistanceMeters = distanceMeters(position, place);
   const campus = campusDistanceMeters <= CAMPUS_RADIUS_M;
@@ -65,7 +80,7 @@ export function verifyPlaceLocation(position: PositionReading, place: LatLng) {
   const accurate = hasUsableGpsAccuracy(position);
 
   return {
-    allowed: campus && nearPlace && accurate,
+    allowed: (campus || place.category === "restaurant" || place.category === "cafe") && nearPlace && accurate,
     campus,
     nearPlace,
     accurate,

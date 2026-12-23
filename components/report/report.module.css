@@ -18,3 +18,9 @@
 .three button { align-items: center; padding: 0; }
 .two strong, .three strong { font-size: 18px; }
 .two span, .three span { font-size: 13px; }
+
+.votes { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:8px; }
+.votes button { background:white; border:1px solid var(--line); border-radius:12px; min-height:48px; font-weight:600; }
+.votes b { margin-left:4px; color:var(--accent); }
+.votes button:disabled { cursor:default; color:var(--muted); }
+.votes button[aria-pressed="true"] { color:var(--accent); border-color:var(--accent); background:#eff5ff; }

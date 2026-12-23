@@ -2,12 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { readReports, subscribeReports } from "./reports";
-import type { Report } from "./types";
+import type { Extra, VerifiedReport } from "./reports";
 
-/** 유효한 제보 목록. null 이면 아직 불러오는 중. 30초마다 만료도 다시 확인한다. */
+/** 유효한 제보 목록. null 이면 아직 불러오는 중. 5초마다 만료도 다시 확인한다. */
 export function useReports() {
-  const [reports, setReports] = useState<Report[] | null>(null);
+  const [reports, setReports] = useState<VerifiedReport[] | null>(null);
   const [access, setAccess] = useState<Record<string, number> | null>({});
+  const [extra,setExtra]=useState<Extra>({places:[],favorites:[],watch:[],notices:[],demand:{},requests:{},requested:[]});
   const [error, setError] = useState(false);
 
   useEffect(() => {
@@ -21,6 +22,7 @@ export function useReports() {
           if (!alive || request !== version) return;
           clearTimeout(expiry);
           setReports(next.reports);
+          setExtra(next.extra);
           setAccess(next.access);
           const until = Math.min(...Object.values(next.access ?? {}));
           if (Number.isFinite(until)) {
@@ -43,7 +45,7 @@ export function useReports() {
     load();
     window.addEventListener("focus", load);
     const unsubscribe = subscribeReports(load);
-    const timer = setInterval(load, 30_000);
+    const timer = setInterval(load, 5_000);
     return () => {
       alive = false;
       unsubscribe();
@@ -53,5 +55,5 @@ export function useReports() {
     };
   }, []);
 
-  return { reports, error, access };
+  return { reports, error, access, extra };
 }

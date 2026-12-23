@@ -33,3 +33,15 @@ export function timeAgo(iso: string, now = Date.now()): string {
   if (minutes < 60) return `${minutes}분 전`;
   return `${Math.floor(minutes / 60)}시간 전`;
 }
+
+export const periods = [10, 20, 30, 60, 120] as const;
+export function expiry(status: ReportStatus, when: Date, minutes?: number) {
+  return minutes && periods.some(n => n === minutes)
+    ? new Date(when.getTime() + minutes * MINUTE) : getExpiresAt(status, when);
+}
+export function conflict(reports: (import("./types").Report & {disagree:number; agree:number; floor?:string; facility?:string})[]) {
+  const first = reports[0];
+  return !!first && (first.disagree > first.agree || reports.slice(1).some(r =>
+    r.floor === first.floor && r.facility === first.facility && r.status !== first.status &&
+    Date.parse(first.createdAt)-Date.parse(r.createdAt) < 10 * MINUTE));
+}

@@ -17,3 +17,5 @@
 .total b { font-size: 22px; }
 .total span:only-child { width: 100%; }
 .secondary { display: flex; align-items: center; justify-content: center; min-height: 48px; font-size: 16px; font-weight: 700; }
+
+:global(.searchBar) .chip {height:36px;padding:0 6px;gap:4px;font-size:15px;box-shadow:none}

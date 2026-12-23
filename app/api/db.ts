@@ -13,6 +13,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     signal: AbortSignal.timeout(8000),
   });
   if (!response.ok) throw new Error(`Supabase ${response.status}: ${await response.text()}`);
+  if (response.status === 204) return undefined as T;
   return response.json();
 }
 
@@ -22,4 +23,10 @@ export function select<T>(table: string, params: Record<string, string>): Promis
 
 export function rpc<T>(name: string, args: Record<string, unknown>): Promise<T> {
   return request<T>(`rpc/${name}`, { method: "POST", body: JSON.stringify(args) });
+}
+
+export function updateExpiry(id: string, expiresAt: string) {
+  return request<void>("reports?" + new URLSearchParams({id: "eq." + id}), {
+    method: "PATCH", body: JSON.stringify({expires_at: expiresAt}),
+  });
 }
