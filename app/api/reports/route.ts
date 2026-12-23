@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { currentUser } from "../auth/session";
-import { DEMO_MODE, verifyPlaceLocation } from "@/lib/geo";
+import { DEMO_MODE, verifyCampusLocation } from "@/lib/geo";
 import { getPlace } from "@/lib/places";
 import { getExpiresAt, STATUS } from "@/lib/status";
 import type { Report, ReportStatus } from "@/lib/types";
@@ -82,7 +82,7 @@ export async function POST(req: NextRequest) {
     typeof location.lat === "number" && Number.isFinite(location.lat) &&
     typeof location.lng === "number" && Number.isFinite(location.lng) &&
     typeof location.accuracyMeters === "number" && Number.isFinite(location.accuracyMeters);
-  if (!DEMO_MODE && (!validLocation || !verifyPlaceLocation(location, place).allowed))
+  if (!DEMO_MODE && (!validLocation || !verifyCampusLocation(location).allowed))
     return new Response(null, {status:403});
 
   const member = await currentUser();
