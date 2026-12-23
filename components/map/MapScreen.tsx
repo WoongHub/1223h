@@ -246,7 +246,7 @@ export function MapScreen({user}:{user:string|null}){
           onFocus={()=>{if(sheet)home();setGroup([]);if(trayHeight && trayHeight<120)resizeTray(undefined);if(panel!=="select")set("search")}}
           onChange={e=>{setGroup([]);search(e.target.value);results([]);setLimit(40)}}
           onKeyDown={e=>{if(e.key==="Enter"&&list.length)open(list[0],panel==="select")}}/>
-        {member && <CoinChip/>}
+        {member && <><span className="divider" aria-hidden="true"/><CoinChip/></>}
         <button aria-label="내 정보" className="avatar" onClick={()=>set("profile")}><Icon name="user"/>{extra.notices.length>0&&<i/>}</button>
       </div>
       {!sheet&&<div className={styles.filters}>
@@ -255,12 +255,12 @@ export function MapScreen({user}:{user:string|null}){
         }}>{k==="all"?"전체":CATEGORY_LABEL[k]}</button>)}
       </div>}
     </div>
-    <div className="mapTools" inert={sheet}>
+    {(!sheet||panel==="detail")&&<div className="mapTools" onClickCapture={()=>{if(sheet)home()}}>
       {member&&f.favorites&&<button aria-label="즐겨찾기 지도" aria-pressed={panel==="favorites"} onClick={()=>panel==="favorites"?home():(setGroup([]),set("favorites"))}><Icon name="star"/></button>}
       {member&&f.demand&&<button aria-label="제보 수요 지도" aria-pressed={panel==="demand"} onClick={()=>panel==="demand"?home():(setGroup([]),set("demand"))}><Icon name="request"/></button>}
       <button aria-label="내 위치" aria-pressed={following} onClick={e=>findMe(performance.timeOrigin+e.timeStamp)} disabled={locating} aria-busy={locating}><Icon name="target"/></button>
       <button className="plus" style={{visibility:panel==="select"?"hidden":undefined}} onClick={e=>{if(trayHeight && trayHeight<120)resizeTray(undefined);reportNearby(performance.timeOrigin+e.timeStamp)}}><Icon name="add"/>제보</button>
-    </div>
+    </div>}
     {!sheet&&member&&extra.notices[0]&&<button className="notice" onClick={()=>set("profile")}><Icon name="bell"/>{extra.notices[0].text}</button>}
     <div className={sheet?"sheetLayer":"trayLayer"}>
     {sheet&&<button className="shade" aria-label="지도로 돌아가기" onClick={resetMap}/>}

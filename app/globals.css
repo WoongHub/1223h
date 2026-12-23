@@ -55,6 +55,7 @@ button svg {flex:none}
 .searchBar,.line,.fieldRow,.rail,.actions {display:flex;align-items:center;gap:8px}
 .searchBar {padding:0 6px 0 16px;min-height:54px;background:white;box-shadow:0 3px 16px #182e4726;border-radius:18px}
 .searchBar input {min-width:0;flex:1;font-size:16px;font-weight:550;outline:none;border:0;background:transparent}
+.divider {flex:none;width:1px;height:24px;background:#d5dde4}
 .searchBar:focus-within {outline:2px solid var(--accent)}
 .searchBar button,.mapTools button,.line button,.detail button:not(.primary),.plainBack,.photoInput button,.notice {
   display:inline-flex;justify-content:center;align-items:center;gap:5px;border:0;background:#f1f5f9;border-radius:12px;
@@ -62,8 +63,8 @@ button svg {flex:none}
 }
 .searchBar button {position:relative;border-radius:50%;padding:0;width:38px;min-height:38px;color:var(--accent)}
 .avatar i {position:absolute;top:2px;right:1px;background:#ea4545;border:2px solid white;width:12px;height:12px;border-radius:50%}
-/* 목록 창을 따라가지 않고 오른쪽 아래에 고정. 창이 올라오면 그 밑에 가려진다. */
-.mapTools {position:absolute;z-index:3;display:flex;align-items:flex-end;justify-content:flex-end;flex-direction:column;gap:9px;right:14px;bottom:calc(19dvh + 6px)}
+/* 목록 창을 따라가지 않고 오른쪽 아래에 고정. 창이 올라와도 그 위에 떠 있다. */
+.mapTools {position:absolute;z-index:6;display:flex;align-items:flex-end;justify-content:flex-end;flex-direction:column;gap:9px;right:14px;bottom:calc(19dvh + 6px)}
 .mapTools button,.notice {box-shadow:0 2px 10px #19293d26;background:#fff;min-width:44px;min-height:44px;flex:none;border-radius:50%;padding:0}
 .mapTools button.plus {border-radius:26px;background:var(--accent);color:white;font-size:16px;padding:0 19px;min-height:50px}
 .mapTools button[aria-pressed=true],.detail button[aria-pressed=true] {background:#e5efff;color:var(--accent);box-shadow:inset 0 0 0 1.5px var(--accent)}
