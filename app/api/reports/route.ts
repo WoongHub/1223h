@@ -1,72 +1,39 @@
 import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { currentUser, currentUserId } from "../auth/session";
-import { awardCoins } from "../coins/store";
+import { currentUserId } from "../auth/session";
 import { DEMO_MODE, verifyPlaceLocation } from "@/lib/geo";
 import { getPlace } from "@/lib/places";
-import { getExpiresAt, STATUS } from "@/lib/status";
-import type { Report, ReportStatus } from "@/lib/types";
+import { STATUS } from "@/lib/status";
+import type { ReportStatus } from "@/lib/types";
+import { getGuestState, GUEST_DAILY_LIMIT, listReports, saveReport } from "./store";
 
-function sample(id: string, placeId: string, status: ReportStatus, minutesAgo: number): Report {
-  const createdAt = new Date(Date.now() - minutesAgo * 60_000);
-  return {
-    id,
-    placeId,
-    status,
-    nickname: "익명",
-    createdAt: createdAt.toISOString(),
-    expiresAt: getExpiresAt(status, createdAt).toISOString(),
-  };
-}
-
-const samples: Report[] = [
-  sample("s1", "student-hall-cafeteria", "sold_out", 12),
-  sample("s2", "student-hall-cafeteria", "sold_out", 18),
-  sample("s3", "library-printer", "unavailable", 35),
-  sample("s4", "sample-cafe", "crowd_high", 5),
-  sample("s5", "reading-room-1", "crowd_low", 9),
-  sample("s6", "sample-gimbap", "crowd_mid", 14),
-];
-
-// 단일 서버 시연용. 날짜별 한도만 자정에 초기화하고 유효한 제보는 유지한다.
-const limit = 5;
 const cookie = "campus_guest";
-const day = () => Math.floor((Date.now() + 9 * 3600000) / 86400000);
-function initial() {
-  return { day: day(), counts: new Map<string, number>(), issues: new Map<string, number>(), reports: [...samples] };
-}
-const shared = globalThis as typeof globalThis & { campusReports?: ReturnType<typeof initial>; guestViews?: Map<string, Map<string, number>> };
-const views = shared.guestViews ??= new Map<string, Map<string, number>>();
-function store() {
-  const db = shared.campusReports ??= initial();
-  const today = day();
-  if (db.day !== today) {
-    db.day = today;
-    db.counts.clear();
-    db.issues.clear();
-  }
-  const time = Date.now();
-  for (const [guest, places] of views) {
-    for (const [place, until] of places) if (until <= time) places.delete(place);
-    if (!places.size) views.delete(guest);
-  }
-  const now = new Date(time).toISOString();
-  db.reports = db.reports.filter(r => r.expiresAt > now);
-  return db;
+const MAX_NEW_GUESTS_PER_IP = 30;
+
+// 비회원 쿠키를 하루에 몇 번 새로 줬는지. 서버마다 따로 세는 느슨한 제한이다.
+const shared = globalThis as typeof globalThis & { guestIssues?: { day: number; counts: Map<string, number> } };
+function canIssueGuest(ip: string): boolean {
+  const day = Math.floor((Date.now() + 9 * 3_600_000) / 86_400_000);
+  if (shared.guestIssues?.day !== day) shared.guestIssues = { day, counts: new Map() };
+  const { counts } = shared.guestIssues;
+  const issued = counts.get(ip) ?? 0;
+  if (issued >= MAX_NEW_GUESTS_PER_IP) return false;
+  counts.set(ip, issued + 1);
+  return true;
 }
 
 export async function GET(req: NextRequest) {
-  const member = await currentUser();
-  const db = store();
-  const guest = req.cookies.get(cookie)?.value ?? "";
-  const count = db.counts.get(guest) ?? 0;
-  const allowed = views.get(guest);
-  const visible = member ? db.reports : db.reports.filter(r => allowed?.has(r.placeId));
+  const headers = { "Cache-Control": "private, no-store" };
+  if (await currentUserId())
+    return NextResponse.json({ access: null, reports: await listReports(), remaining: null }, { headers });
+
+  const guest = await getGuestState(req.cookies.get(cookie)?.value);
+  const reports = Object.keys(guest.access).length > 0 ? await listReports() : [];
   return NextResponse.json({
-    access: member ? null : Object.fromEntries(allowed ?? []),
-    reports: visible.map(r => ({...r, nickname: "익명"})).sort((a,b) => b.createdAt.localeCompare(a.createdAt)),
-    remaining: member ? null : limit - count,
-  }, {headers: {"Cache-Control":"private, no-store"}});
+    access: guest.access,
+    reports: reports.filter((r) => Object.hasOwn(guest.access, r.placeId)),
+    remaining: Math.max(0, GUEST_DAILY_LIMIT - guest.count),
+  }, { headers });
 }
 
 export async function POST(req: NextRequest) {
@@ -85,38 +52,32 @@ export async function POST(req: NextRequest) {
     typeof location.accuracyMeters === "number" && Number.isFinite(location.accuracyMeters);
   if (!DEMO_MODE && (!validLocation || !verifyPlaceLocation(location, place).allowed))
     return new Response(null, {status:403});
+  const status = input.status as ReportStatus;
 
-  const member = await currentUserId();
-  const db = store();
-  const response = NextResponse.json({ok:true, coins:null}, {status:201});
-  if (!member) {
-    let id = req.cookies.get(cookie)?.value;
-    if (!id || (!db.counts.has(id) && !views.has(id))) {
-      // 로컬 서버는 루프백 전용. 신뢰하는 프록시에서만 별도 IP 헤더 사용.
-      const ip = process.env.VERCEL ? req.headers.get("x-vercel-forwarded-for") : "localhost";
-      const bucket = ip || "unknown";
-      const issued = db.issues.get(bucket) ?? 0;
-      if (issued >= 30)
-        return NextResponse.json({message:"새 비회원 접속이 많아요. 로그인 후 제보해 주세요."}, {status:429});
-      db.issues.set(bucket, issued + 1);
-      id = randomUUID();
-      response.cookies.set(cookie, id, {
-        httpOnly:true, sameSite:"lax", secure:req.nextUrl.protocol === "https:",
-        path:"/", maxAge:86400,
-      });
-    }
-    const count = db.counts.get(id) ?? 0;
-    if (count >= limit)
-      return NextResponse.json({message:"오늘의 비회원 제보 5회를 모두 사용했어요."}, {status:429});
-    db.counts.set(id, count + 1);
-    const places = views.get(id) ?? new Map<string, number>();
-    places.set(input.placeId, Date.now() + 30 * 60_000);
-    views.set(id, places);
+  const userId = await currentUserId();
+  if (userId) {
+    const result = await saveReport(place.id, status, { userId });
+    return NextResponse.json({ ok: true, coins: result.limited ? null : result.coins }, { status: 201 });
   }
-  const now = new Date();
-  db.reports.push({id: randomUUID(), nickname: "익명", placeId:input.placeId, status:input.status,
-    createdAt:now.toISOString(), expiresAt:getExpiresAt(input.status,now).toISOString()});
-  if (member)
-    return NextResponse.json({ok:true, coins:await awardCoins(member, input.placeId, input.status)}, {status:201});
+
+  const sent = req.cookies.get(cookie)?.value;
+  let guestId = sent && (await getGuestState(sent)).known ? sent : null;
+  const isNew = !guestId;
+  if (!guestId) {
+    // 로컬 서버는 루프백 전용. 신뢰하는 프록시에서만 별도 IP 헤더 사용.
+    const ip = process.env.VERCEL ? req.headers.get("x-vercel-forwarded-for") : "localhost";
+    if (!canIssueGuest(ip || "unknown"))
+      return NextResponse.json({message:"새 비회원 접속이 많아요. 로그인 후 제보해 주세요."}, {status:429});
+    guestId = randomUUID();
+  }
+  if ((await saveReport(place.id, status, { guestId })).limited)
+    return NextResponse.json({message:"오늘의 비회원 제보 5회를 모두 사용했어요."}, {status:429});
+
+  const response = NextResponse.json({ ok: true, coins: null }, { status: 201 });
+  if (isNew)
+    response.cookies.set(cookie, guestId, {
+      httpOnly:true, sameSite:"lax", secure:req.nextUrl.protocol === "https:",
+      path:"/", maxAge:86400,
+    });
   return response;
 }
