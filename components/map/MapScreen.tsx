@@ -317,7 +317,7 @@ export function MapScreen({user}:{user:string|null}){
           <div className="line"><h1>{title}</h1>{panel==="home"?f.briefing&&<button className="brief" onClick={()=>set("brief")}>브리핑 <Icon name="arrow"/></button>:
             <button aria-label="목록 닫기" onClick={home}><Icon name="close"/></button>}</div>}
         {panel==="demand"&&<small>최근 30분간 요청 3점, 정보 없는 장소 조회 1점</small>}
-        {panel==="home"&&member&&<small>{saved.length?"즐겨찾기한 곳의 지금 상태예요.":"자주 가는 곳을 즐겨찾기해 보세요."}</small>}
+        {panel==="home"&&member&&<small>{saved.length?"즐겨찾기한 곳의 지금 상태예요.":"지도에서 장소를 눌러 제보하거나 즐겨찾기해 보세요."}</small>}
         {panel==="home"?member&&saved.map(row):
           displayed.length?<>{displayed.slice(0,limit).map(row)}
             {limit<displayed.length&&<button className="line" onClick={()=>setLimit(limit+40)}>더 보기 ({limit}/{displayed.length})</button>}</>:<p>{message||"해당하는 장소가 없어요."}</p>}
