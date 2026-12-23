@@ -1,4 +1,4 @@
-import { awardCoinsInMemory } from "../coins/store";
+import { awardCoinsInMemory, openedPlaces, unlockPlace } from "../coins/store";
 import { hasDb, select, updateExpiry } from "../db";
 import { getGuestState, GUEST_DAILY_LIMIT, listReports, saveReport } from "./store";
 import { randomUUID } from "node:crypto";
@@ -76,11 +76,16 @@ function store() {
 async function syncReports() {
   const db = store();
   if (hasDb) {
-    const rows = await listReports();
+    const rows = await listReports((id,author)=>{checkFor(id).author=author;});
     const cached = new Map(db.reports.map(r => [r.id, r]));
     db.reports = rows.map(row => ({...cached.get(row.id), ...row}));
   }
   return db;
+}
+
+function owns(id:string, member:string|null, guest:string) {
+  const author = checkFor(id).author;
+  return !!author && (author === member || (/^[0-9a-f-]{36}$/.test(guest) && author === guest));
 }
 
 export async function GET(req: NextRequest) {
@@ -91,10 +96,12 @@ export async function GET(req: NextRequest) {
   const count = state?.count ?? db.counts.get(guest) ?? 0;
   const allowed = state ? new Map(Object.entries(state.access)) : views.get(guest);
   const visible = member ? db.reports : db.reports.filter(r => allowed?.has(r.placeId));
+  const opened = member && visible.length ? await openedPlaces(member) : new Set<string>();
+  const readable = (r:Entry) => opened.has(r.placeId) || owns(r.id,member,guest);
   const photo = req.nextUrl.searchParams.get("photo");
   if (photo) {
     const image = db.photos.get(photo);
-    if (!image || !visible.some(r=>r.id===photo)) return new Response(null,{status:404});
+    if (!image || !visible.some(r=>r.id===photo && readable(r))) return new Response(null,{status:404});
     return new Response(Buffer.from(image.split(",")[1],"base64"),{headers:{
       "Content-Type":"image/jpeg","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"
     }});
@@ -119,12 +126,16 @@ export async function GET(req: NextRequest) {
     access: member ? null : Object.fromEntries(allowed ?? []),
     reports: visible.map(r => {
       const check = checkFor(r.id);
+      if (!readable(r)) return {
+        id:r.id, placeId:r.placeId, status:r.status, createdAt:r.createdAt, expiresAt:r.expiresAt,
+        nickname:"익명", own:false, locked:true, agree:0, disagree:0,
+      };
       const agree = [...check.votes.values()].filter(v => v === "agree").length;
       return {
         ...r, photo:db.photos.has(r.id), nickname: "익명", agree, disagree: check.votes.size - agree,
         confirmedAt: check.confirmedAt,
         myVote: member ? check.votes.get(member) : undefined,
-        own: !!check.author && (check.author === member || check.author === guest),
+        own: owns(r.id,member,guest),
       };
     }).sort((a,b) => b.createdAt.localeCompare(a.createdAt)),
     remaining: member ? null : limit - count,
@@ -165,6 +176,13 @@ export async function PUT(req:NextRequest) {
   const member=await currentUserId();
   if(!member) return new Response(null,{status:401});
   const data=await req.json().catch(()=>null);
+  if(data?.action==="unlock"){
+    const guest=req.cookies.get(cookie)?.value ?? "";
+    const report=(await syncReports()).reports.find(r=>r.placeId===data.placeId && !owns(r.id,member,guest));
+    if(!report) return new Response(null,{status:409});
+    const ok=await unlockPlace(member,report.placeId,report.status);
+    return NextResponse.json({ok},{status:ok?200:402});
+  }
   const db=store(), me=account(member);
   if(data?.action==="clear") { me.notices=[]; return NextResponse.json({ok:true}); }
   const place=placeFor(data?.placeId,data?.place);
@@ -297,6 +315,7 @@ export async function PATCH(req: NextRequest) {
   if (check.author && (check.author === member || check.author === req.cookies.get(cookie)?.value))
     return fail(403, "본인 제보에는 참여할 수 없어요.");
   if (check.votes.has(member)) return fail(409, "이미 참여한 제보예요.");
+  if (!(await openedPlaces(member)).has(report.placeId)) return fail(403,"장소 평가를 먼저 열어 주세요.");
 
   const place = placeFor(report.placeId);
   if(!place || !nearby(input.position,place))

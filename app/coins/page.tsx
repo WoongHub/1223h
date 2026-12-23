@@ -1,8 +1,8 @@
 import { redirect } from "next/navigation";
 import { currentUser } from "../api/auth/session";
-import { CoinPage } from "@/components/coin/CoinPage";
+import { CreditHistory } from "./CreditHistory";
 
 export default async function Coins() {
   if (!(await currentUser())) redirect("/login");
-  return <CoinPage />;
+  return <CreditHistory />;
 }
