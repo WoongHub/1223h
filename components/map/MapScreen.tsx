@@ -271,7 +271,7 @@ export function MapScreen({user}:{user:string|null}){
           setGroup([]);if(trayHeight && trayHeight<120)resizeTray(undefined);filterBy(k);results([]);setLimit(40);if(panel!=="select"&&panel!=="favorites")set(k==="all"&&!query?"home":"search");
         }}>{k==="all"?"전체":CATEGORY_LABEL[k]}</button>)}
       </div>}
-      {!sheet&&!user&&<Link className={styles.loginHint} href="/login">로그인하면 실시간 상태를 볼 수 있어요<Icon name="arrow"/></Link>}
+      {!sheet&&!user&&!(trayHeight && trayHeight>window.innerHeight*0.6)&&<Link className={styles.loginHint} href="/login">로그인하면 실시간 상태를 볼 수 있어요<Icon name="arrow"/></Link>}
     </div>
     {(!sheet||panel==="detail")&&<div className="mapTools" onClickCapture={()=>{if(sheet)home()}}>
       {member&&f.favorites&&<button aria-label="즐겨찾기 지도" aria-pressed={panel==="favorites"} onClick={()=>panel==="favorites"?home():(setGroup([]),set("favorites"))}><Icon name="star"/></button>}
