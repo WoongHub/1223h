@@ -28,3 +28,4 @@
 .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; border-bottom: 1px solid var(--line); }
 .row > span:first-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .badge { flex: none; padding: 5px 10px; border-radius: 6px; font-size: 13px; font-weight: 700; }
+.account { display:grid; place-items:center; white-space:nowrap; background:white; font-size:14px; font-weight:600; height:52px; border:0; border-radius:12px; padding:0 14px; box-shadow:0 2px 10px rgb(20 32 43 / 0.14); }

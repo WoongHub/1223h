@@ -7,7 +7,8 @@ import { useReports } from "@/lib/useReports";
 import styles from "./report.module.css";
 
 export function PlaceDetail({ place }: { place: Place }) {
-  const { reports, error } = useReports();
+  const { reports, error, access } = useReports();
+  const locked = access !== null && !access[place.id];
   const mine = reports?.filter((r) => r.placeId === place.id) ?? [];
   const latest = mine[0];
   const info = latest && STATUS[latest.status];
@@ -23,7 +24,13 @@ export function PlaceDetail({ place }: { place: Place }) {
 
       {error && <p className="muted">제보를 불러오지 못했어요. 잠시 뒤 다시 시도할게요.</p>}
       {!error && reports === null && <p className="muted">제보를 불러오는 중이에요.</p>}
-      {reports !== null && !latest && <p className="muted">아직 제보가 없어요. 첫 제보를 남겨주세요.</p>}
+      {reports !== null && locked && (
+        <section>
+          <Link href={`/login?from=/place/${place.id}`} className="primary">로그인하고 실시간 상태 보기</Link>
+          <p className="muted">직접 제보하면 이 장소를 30분간 볼 수 있어요.</p>
+        </section>
+      )}
+      {reports !== null && !locked && !latest && <p className="muted">아직 제보가 없어요. 첫 제보를 남겨주세요.</p>}
       {latest && info && (
         <>
           <section className={styles.current} style={{ background: info.bg, color: info.fg }}>
@@ -39,7 +46,7 @@ export function PlaceDetail({ place }: { place: Place }) {
                   <i style={{ background: STATUS[r.status].bg }} aria-hidden="true" />
                   <span>
                     <strong>{STATUS[r.status].label}</strong>
-                    <span className="muted">{r.nickname}</span>
+                    <span className="muted">익명</span>
                   </span>
                   <span className="muted">{timeAgo(r.createdAt)}</span>
                 </li>

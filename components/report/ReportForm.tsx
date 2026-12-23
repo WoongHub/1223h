@@ -3,14 +3,13 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { DEMO_MODE, REPORT_RADIUS_M, distanceMeters, getMyPosition } from "@/lib/geo";
-import { addReport } from "@/lib/reports";
+import { addReport, getRemaining, LimitError } from "@/lib/reports";
 import { STATUS } from "@/lib/status";
 import type { Place, ReportStatus } from "@/lib/types";
 import styles from "./report.module.css";
 
 const BLOCKED: ReportStatus[] = ["unavailable", "sold_out"];
 const CROWD: ReportStatus[] = ["crowd_low", "crowd_mid", "crowd_high"];
-const NICKNAME_KEY = "nickname";
 
 type Location = "checking" | "near" | "far" | "denied";
 const LOCATION_TEXT: Record<Location, string> = {
@@ -22,20 +21,19 @@ const LOCATION_TEXT: Record<Location, string> = {
 
 export function ReportForm({ place }: { place: Place }) {
   const [status, setStatus] = useState<ReportStatus | null>(null);
-  const [nickname, setNickname] = useState("");
   const [location, setLocation] = useState<Location>(DEMO_MODE ? "near" : "checking");
+  const [remaining, setRemaining] = useState<number | null>(null);
+  const [limited, setLimited] = useState("");
   const [phase, setPhase] = useState<"editing" | "sending" | "failed" | "done">("editing");
 
   useEffect(() => {
     let alive = true;
-    // 저장된 닉네임은 브라우저에만 있으므로 화면이 뜬 뒤에 읽는다.
-    Promise.resolve().then(() => {
-      try {
-        if (alive) setNickname(localStorage.getItem(NICKNAME_KEY) ?? "");
-      } catch {
-        // 저장소를 못 쓰는 브라우저면 매번 입력받는다.
-      }
-    });
+    const refresh = () => getRemaining().then((value) => {
+      if (alive) setRemaining(value);
+    }).catch(() => {});
+    refresh();
+    window.addEventListener("focus", refresh);
+    const timer = setInterval(refresh, 30000);
     if (!DEMO_MODE) {
       getMyPosition().then(
         (me) => alive && setLocation(distanceMeters(me, place) <= REPORT_RADIUS_M ? "near" : "far"),
@@ -43,24 +41,24 @@ export function ReportForm({ place }: { place: Place }) {
       );
     }
     return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", refresh);
       alive = false;
     };
   }, [place]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    const name = nickname.trim();
-    if (!status || !name || location !== "near" || phase === "sending") return;
+    if (!status || location !== "near" || phase === "sending") return;
     setPhase("sending");
     try {
-      await addReport({ placeId: place.id, status, nickname: name });
-      try {
-        localStorage.setItem(NICKNAME_KEY, name);
-      } catch {
-        // 저장 못 해도 제보는 끝났으므로 넘어간다.
-      }
+      await addReport({ placeId: place.id, status });
       setPhase("done");
-    } catch {
+    } catch (error) {
+      if (error instanceof LimitError) {
+        if (error.message.includes("5회")) setRemaining(0);
+        else setLimited(error.message);
+      }
       setPhase("failed");
     }
   }
@@ -71,6 +69,17 @@ export function ReportForm({ place }: { place: Place }) {
         <h1 className="title">지도에 올렸어요</h1>
         <p className="muted">다음 사람은 헛걸음하지 않을 거예요.</p>
         <Link href="/" className="primary">지도에서 보기</Link>
+      </main>
+    );
+  }
+
+  if (remaining === 0 || limited) {
+    return (
+      <main className="page" style={{ justifyContent: "center" }}>
+        <h1 className="title">{limited || "오늘의 비회원 제보 5회를 모두 사용했어요."}</h1>
+        <p className="muted">한국 시간 자정에 초기화돼요.</p>
+        <Link href={`/login?from=/report/${place.id}`} className="primary">카카오 로그인</Link>
+        <Link href="/">지도로 돌아가기</Link>
       </main>
     );
   }
@@ -104,15 +113,12 @@ export function ReportForm({ place }: { place: Place }) {
           <h2 className={styles.heading}>이용할 수 있어요</h2>
           <div className={styles.three}>{CROWD.map(option)}</div>
         </section>
-        <label className={styles.nickname}>
-          <span>닉네임</span>
-          <input value={nickname} onChange={(e) => setNickname(e.target.value)} maxLength={12} placeholder="예: 배고픈너구리" />
-        </label>
         <div className="bottom">
+          {remaining !== null && <p className="muted">오늘 남은 비회원 제보 {remaining}/5회</p>}
           <p className="muted" role="status">
             {phase === "failed" ? "제보를 올리지 못했어요. 다시 눌러주세요" : LOCATION_TEXT[location]}
           </p>
-          <button className="primary" disabled={!status || !nickname.trim() || location !== "near" || phase === "sending"}>
+          <button className="primary" disabled={!status || location !== "near" || phase === "sending"}>
             {phase === "sending" ? "올리는 중" : "제보하기"}
           </button>
         </div>

@@ -1,34 +1,57 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { getActiveReports, subscribeReports } from "./reports";
+import { readReports, subscribeReports } from "./reports";
 import type { Report } from "./types";
 
 /** 유효한 제보 목록. null 이면 아직 불러오는 중. 30초마다 만료도 다시 확인한다. */
-export function useReports(): { reports: Report[] | null; error: boolean } {
+export function useReports() {
   const [reports, setReports] = useState<Report[] | null>(null);
+  const [access, setAccess] = useState<Record<string, number> | null>({});
   const [error, setError] = useState(false);
 
   useEffect(() => {
     let alive = true;
-    const load = () =>
-      getActiveReports().then(
+    let version = 0;
+    let expiry: ReturnType<typeof setTimeout>;
+    const load = () => {
+      const request = ++version;
+      return readReports().then(
         (next) => {
-          if (!alive) return;
-          setReports(next);
+          if (!alive || request !== version) return;
+          clearTimeout(expiry);
+          setReports(next.reports);
+          setAccess(next.access);
+          const until = Math.min(...Object.values(next.access ?? {}));
+          if (Number.isFinite(until)) {
+            expiry = setTimeout(() => {
+              setAccess({});
+              setReports(null);
+              load();
+            }, Math.max(1000, until - Date.now()));
+          }
           setError(false);
         },
-        () => alive && setError(true),
+        () => {
+          if (!alive || request !== version) return;
+          setReports(null);
+          setAccess({});
+          setError(true);
+        },
       );
+    };
     load();
+    window.addEventListener("focus", load);
     const unsubscribe = subscribeReports(load);
     const timer = setInterval(load, 30_000);
     return () => {
       alive = false;
       unsubscribe();
+      window.removeEventListener("focus", load);
+      clearTimeout(expiry);
       clearInterval(timer);
     };
   }, []);
 
-  return { reports, error };
+  return { reports, error, access };
 }
