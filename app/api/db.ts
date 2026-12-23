@@ -48,7 +48,3 @@ export function remove(table: string, params: Record<string, string>) {
     headers: { Prefer: "return=minimal" },
   });
 }
-
-export function insertDebit(row: {id:string; user_id:string; place_id:string; status:string; amount:number}) {
-  return request<void>("coin_entries", {method:"POST", body:JSON.stringify(row)});
-}

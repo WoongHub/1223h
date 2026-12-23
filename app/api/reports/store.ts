@@ -20,10 +20,10 @@ export type Reporter = { userId: string } | { guestId: string };
 export type GuestState = { known: boolean; count: number; access: Record<string, number> };
 
 type StoredReport = Report & { guestId?: string };
-type ReportRow = { id: string; place_id: string; status: ReportStatus; created_at: string; expires_at: string; user_id:string|null; guest_id:string|null };
+type ReportRow = { id: string; place_id: string; status: ReportStatus; created_at: string; expires_at: string };
 
 /** 아직 만료되지 않은 제보를 최신순으로 */
-export async function listReports(onAuthor?: (id:string,author:string)=>void): Promise<Report[]> {
+export async function listReports(): Promise<Report[]> {
   const now = new Date().toISOString();
   if (!hasDb) {
     return memory
@@ -32,14 +32,10 @@ export async function listReports(onAuthor?: (id:string,author:string)=>void): P
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
   const rows = await select<ReportRow>("reports", {
-    select: "id,place_id,status,created_at,expires_at,user_id,guest_id",
+    select: "id,place_id,status,created_at,expires_at",
     expires_at: `gt.${now}`,
     order: "created_at.desc",
   });
-  for (const row of rows) {
-    const author = row.user_id ?? row.guest_id;
-    if (author) onAuthor?.(row.id,author);
-  }
   return rows.map((row) => ({
     id: row.id,
     placeId: row.place_id,
