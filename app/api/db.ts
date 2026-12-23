@@ -30,3 +30,7 @@ export function updateExpiry(id: string, expiresAt: string) {
     method: "PATCH", body: JSON.stringify({expires_at: expiresAt}),
   });
 }
+
+export function insertDebit(row: {id:string; user_id:string; place_id:string; status:string; amount:number}) {
+  return request<void>("coin_entries", {method:"POST", body:JSON.stringify(row)});
+}
