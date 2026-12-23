@@ -1,4 +1,4 @@
--- 상황 요청에 코인을 거는 기능. SQL Editor에 전체를 붙여넣고 Run (여러 번 실행해도 괜찮다)
+-- 상황 요청에 코인을 거는 기능. 03_report_votes.sql을 실행한 뒤 SQL Editor에 전체를 붙여넣고 Run (여러 번 실행해도 괜찮다)
 
 create table if not exists public.place_requests (
   id uuid primary key default gen_random_uuid(),
@@ -124,7 +124,7 @@ begin
 end;
 $$;
 
--- schema.sql의 add_report와 같고, 30분 제한을 셀 때 제보로 받은 코인만 본다.
+-- 03_report_votes.sql의 add_report와 같다. 어느 쪽을 나중에 실행해도 30분 제한은 제보 보상만 센다.
 create or replace function public.add_report(
   p_place_id text,
   p_status text,
@@ -164,8 +164,7 @@ begin
 
   if not exists (
     select 1 from public.coin_entries
-    where user_id = p_user_id and place_id = p_place_id and amount > 0
-      and status not in ('welcome', 'request', 'answer', 'refund')
+    where user_id = p_user_id and place_id = p_place_id and amount = p_coins
       and created_at > now() - make_interval(mins => p_cooldown_minutes)
   ) then
     insert into public.coin_entries (user_id, place_id, status, amount)

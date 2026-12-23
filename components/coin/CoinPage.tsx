@@ -13,7 +13,8 @@ const REASON = { welcome: "첫 로그인 선물", request: "상황 요청", answ
 
 function reason({ status, amount }: CoinEntry): string {
   if (status in REASON) return REASON[status as keyof typeof REASON];
-  return amount < 0 ? "사용" : `${STATUS[status as ReportStatus].label} 제보`;
+  const vote = amount === 1 ? " · 좋아요" : amount === -1 ? " · 싫어요" : "";
+  return `${STATUS[status as ReportStatus].label} 제보${vote}`;
 }
 
 export function CoinPage() {

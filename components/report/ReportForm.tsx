@@ -18,7 +18,6 @@ import { STATUS, periods } from "@/lib/status";
 import type { Place, ReportStatus } from "@/lib/types";
 import styles from "./report.module.css";
 
-const BLOCKED: ReportStatus[] = ["unavailable", "sold_out"];
 const CROWD: ReportStatus[] = ["crowd_low", "crowd_mid", "crowd_high"];
 
 type Location = "checking" | "near" | "far" | "inaccurate" | "denied";
@@ -125,7 +124,7 @@ export function ReportForm({ place, close, saved, initialFloor="", initialFacili
         </div>
         <section>
           <h2 className={styles.heading}>이용할 수 없어요</h2>
-          <div className={styles.two}>{BLOCKED.map(option)}</div>
+          <div className={styles.single}>{option("unavailable")}</div>
         </section>
         <section>
           <h2 className={styles.heading}>이용할 수 있어요</h2>

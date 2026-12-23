@@ -27,7 +27,7 @@
 - 장소 100m 안에 있고 GPS 오차가 100m 이내일 때만 제보할 수 있다. 숫자는 `lib/geo.ts`에만 둔다.
 - 로그인은 없고 닉네임(12자까지)만 받는다.
 - 로그인한 사람이 제보하면 10코인을 받는다. 같은 장소는 30분에 한 번만 받는다. 코인 화면은 `components/coin/`, 조회는 `app/api/coins/store.ts`, 지급은 `supabase/schema.sql`의 `add_report`에 있다.
-- 첫 로그인 때 30코인을 준다. "상황 요청"은 30코인이고, 요청된 곳에 제보한 첫 회원은 15코인을 더 받는다. 30분 안에 답이 없거나 취소하면 돌려준다. 숫자는 `lib/coins.ts`, 저장은 `app/api/requests/store.ts`, 차감·보상·환불은 `supabase/03_requests.sql`에 있다.
+- 첫 로그인 때 30코인을 준다. "상황 요청"은 30코인이고, 요청된 곳에 제보한 첫 회원은 15코인을 더 받는다. 30분 안에 답이 없거나 취소하면 돌려준다. 숫자는 `lib/coins.ts`, 저장은 `app/api/requests/store.ts`, 차감·보상·환불은 `supabase/04_requests.sql`에 있다.
 - "헛걸음 방지"를 켠 장소에 제보가 올라오면 폰 알림을 보낸다. 화면은 `components/push/`, 저장과 전송은 `app/api/push/`, 받는 쪽은 `public/sw.js`에 있다.
 - 택시팟은 이번에 만들지 않는다.
 

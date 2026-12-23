@@ -17,6 +17,10 @@ export const CATEGORY_LABEL: Record<PlaceCategory, string> = {
 };
 
 const MINUTE = 60_000;
+export const RECENT_REPORT_MS = 30 * MINUTE;
+export function isRecentReport(report: {createdAt:string}, now = Date.now()) {
+  return Date.parse(report.createdAt) + RECENT_REPORT_MS > now;
+}
 const DAY = 24 * 60 * MINUTE;
 const KST = 9 * 60 * MINUTE;
 
@@ -41,7 +45,7 @@ export function expiry(status: ReportStatus, when: Date, minutes?: number) {
 }
 export function conflict(reports: (import("./types").Report & {disagree:number; agree:number; floor?:string; facility?:string})[]) {
   const first = reports[0];
-  return !!first && (first.disagree > first.agree || reports.slice(1).some(r =>
+  return !!first && reports.slice(1).some(r =>
     r.floor === first.floor && r.facility === first.facility && r.status !== first.status &&
-    Date.parse(first.createdAt)-Date.parse(r.createdAt) < 10 * MINUTE));
+    Date.parse(first.createdAt)-Date.parse(r.createdAt) < 10 * MINUTE);
 }

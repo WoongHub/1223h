@@ -1,5 +1,5 @@
-import { awardCoinsInMemory } from "../coins/store";
-import { hasDb, select, updateExpiry } from "../db";
+import { applyVoteInMemory, awardCoinsInMemory } from "../coins/store";
+import { hasDb, rpc, select, updateExpiry } from "../db";
 import { answerRequests, cancelRequest, createRequest, getBoard } from "../requests/store";
 import { getGuestState, GUEST_DAILY_LIMIT, listReports, saveReport } from "./store";
 import { randomUUID } from "node:crypto";
@@ -9,9 +9,8 @@ import { currentUserId } from "../auth/session";
 import { notifyWatchers } from "../push/send";
 import { listWatches, setWatch } from "../push/store";
 import { REQUEST_COST, type CoinResult } from "@/lib/coins";
-import { features } from "@/lib/features";
 import { getPlace, validNearby } from "@/lib/places";
-import { STATUS, expiry, periods } from "@/lib/status";
+import { STATUS, expiry, periods, isRecentReport, RECENT_REPORT_MS } from "@/lib/status";
 import type { Place, Report, ReportStatus } from "@/lib/types";
 
 // 단일 서버용. 날짜별 한도만 자정에 초기화하고 유효한 제보는 유지한다.
@@ -33,7 +32,7 @@ function initial() {
 type Verification = {
   author?: string;
   votes: Map<string, "agree" | "disagree">;
-  confirmedAt?: string;
+  registered?: boolean;
 };
 const shared = globalThis as typeof globalThis & { checks?: Map<string, Verification>; campusLiveV2?: ReturnType<typeof initial>; guestViews?: Map<string, Map<string, number>> };
 const checks = shared.checks ??= new Map<string, Verification>();
@@ -76,12 +75,22 @@ function store() {
 async function syncReports() {
   const db = store();
   if (hasDb) {
-    const rows = await listReports();
+    const rows = await listReports((id,author,registered)=>{
+      Object.assign(checkFor(id),{author,registered});
+    });
     const cached = new Map(db.reports.map(r => [r.id, r]));
     db.reports = rows.map(row => ({...cached.get(row.id), ...row}));
   }
+  db.reports = db.reports.filter(r=>r.status!=="sold_out");
   return db;
 }
+
+function owns(check:Verification, member:string|null, guest:string|undefined) {
+  if(!check.author) return false;
+  return check.registered ? check.author===member : check.author===guest;
+}
+
+type Totals = {agree:number; disagree:number; myVote?:"agree"|"disagree"};
 
 export async function GET(req: NextRequest) {
   const member = await currentUserId();
@@ -98,6 +107,17 @@ export async function GET(req: NextRequest) {
     return new Response(Buffer.from(image.split(",")[1],"base64"),{headers:{
       "Content-Type":"image/jpeg","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"
     }});
+  }
+  const totals = new Map<string,Totals>();
+  const ids = visible.filter(r=>isRecentReport(r)).map(r=>r.id);
+  if(hasDb && ids.length) {
+    try {
+      const rows = await rpc<(Totals & {id:string})[]>("report_vote_totals",{p_ids:ids,p_member:member});
+      for(const row of rows) totals.set(row.id,row);
+    } catch {
+      // 투표 테이블이 준비되지 않았어도 지도와 제보는 계속 제공한다.
+      console.warn("제보 평가 집계를 불러오지 못했습니다.");
+    }
   }
   const me = member ? account(member) : null;
   // 알림이나 요청 표를 못 읽어도 지도는 보여준다.
@@ -120,11 +140,13 @@ export async function GET(req: NextRequest) {
     reports: visible.map(r => {
       const check = checkFor(r.id);
       const agree = [...check.votes.values()].filter(v => v === "agree").length;
+      const votes = hasDb ? totals.get(r.id) : {
+        agree,disagree:check.votes.size-agree,myVote:member?check.votes.get(member):undefined,
+      };
       return {
-        ...r, photo:db.photos.has(r.id), nickname: "익명", agree, disagree: check.votes.size - agree,
-        confirmedAt: check.confirmedAt,
-        myVote: member ? check.votes.get(member) : undefined,
-        own: !!check.author && (check.author === member || check.author === guest),
+        ...r, photo:db.photos.has(r.id), nickname:"익명",
+        agree:votes?.agree??0,disagree:votes?.disagree??0,myVote:votes?.myVote,
+        own:owns(check,member,guest),
       };
     }).sort((a,b) => b.createdAt.localeCompare(a.createdAt)),
     remaining: member ? null : limit - count,
@@ -191,8 +213,8 @@ export async function DELETE(req:NextRequest) {
   if(bad) return bad;
   const member=await currentUserId();
   const id=req.nextUrl.searchParams.get("id")??"";
-  const db=store(), author=checks.get(id)?.author;
-  if(!author || (author!==member && author!==req.cookies.get(cookie)?.value)) return new Response(null,{status:403});
+  const db=await syncReports(), check=checks.get(id), author=check?.author;
+  if(!check || !owns(check,member,req.cookies.get(cookie)?.value)) return new Response(null,{status:403});
   const report=db.reports.find(r=>r.id===id);
   if(!report) return new Response(null,{status:404});
   if (hasDb) await updateExpiry(id, new Date().toISOString());
@@ -210,7 +232,7 @@ export async function POST(req: NextRequest) {
   const input = await req.json().catch(() => null);
   const place=placeFor(input?.placeId,input?.place);
   if (!place ||
-      typeof input.status !== "string" || !Object.hasOwn(STATUS, input.status))
+      typeof input.status !== "string" || input.status==="sold_out" || !Object.hasOwn(STATUS, input.status))
     return new Response(null, {status:400});
 
   const member = await currentUserId();
@@ -277,7 +299,7 @@ export async function POST(req: NextRequest) {
   if (newGuest) response.cookies.set(cookie, author!, {
     httpOnly:true, sameSite:"lax", secure:req.nextUrl.protocol === "https:", path:"/", maxAge:86400,
   });
-  if (author) checkFor(id).author = author;
+  if (author) Object.assign(checkFor(id),{author,registered:!!member});
   if(!getPlace(place.id)) db.places.set(place.id,place);
   if(photo) db.photos.set(id,photo);
   db.reports.unshift({id, floor, facility, note, minutes, nickname: "익명", placeId:input.placeId, status:input.status,
@@ -300,10 +322,10 @@ export async function PATCH(req: NextRequest) {
 
   const db = await syncReports();
   const report = db.reports.find(r => r.id === input.id);
-  if (!report || db.reports.some(r => r.placeId === report.placeId && r.floor === report.floor && r.facility === report.facility && r.createdAt > report.createdAt))
-    return fail(409, "제보가 바뀌었어요. 최신 상태를 확인해 주세요.");
+  if (!report || !isRecentReport(report))
+    return fail(409, "평가할 수 있는 시간이 지났어요.");
   const check = checkFor(report.id);
-  if (check.author && (check.author === member || check.author === req.cookies.get(cookie)?.value))
+  if (owns(check,member,req.cookies.get(cookie)?.value))
     return fail(403, "본인 제보에는 참여할 수 없어요.");
   if (check.votes.has(member)) return fail(409, "이미 참여한 제보예요.");
 
@@ -311,12 +333,19 @@ export async function PATCH(req: NextRequest) {
   if(!place || !nearby(input.position,place))
     return fail(403, "장소와 GPS 정확도를 확인해 주세요.");
 
-  check.votes.set(member, input.vote);
-  if (input.vote === "agree" && features.renewal) {
-    const now = new Date();
-    check.confirmedAt = now.toISOString();
-    report.expiresAt = expiry(report.status, now,report.minutes).toISOString();
-    if (hasDb) await updateExpiry(report.id, report.expiresAt);
+  const amount = input.vote==="agree" ? 1 : -1;
+  if (hasDb) {
+    try {
+      const saved = await rpc<boolean>("vote_report",{
+        p_id:report.id,p_member:member,p_delta:amount,p_window_ms:RECENT_REPORT_MS,
+      });
+      if (!saved) return fail(409,"이미 평가했거나 만료된 제보예요.");
+    } catch {
+      return fail(503,"평가를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.");
+    }
+  } else {
+    check.votes.set(member,input.vote);
+    if(check.registered && check.author) applyVoteInMemory(check.author,report.placeId,report.status,amount);
   }
   return NextResponse.json({ok:true});
 }

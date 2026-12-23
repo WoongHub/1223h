@@ -19,6 +19,7 @@ http://localhost:3000 을 엽니다. 카카오 키가 없어도 임시 지도로
 
 - **카카오맵:** `.env.local`의 `NEXT_PUBLIC_KAKAO_MAP_KEY`에 JavaScript 키를 넣고 `npm run dev`를 다시 실행합니다. 카카오 앱의 JavaScript SDK 도메인에 `http://localhost:3000`과 배포 주소를 등록해야 합니다.
 - **Supabase:** `supabase/schema.sql`을 SQL Editor에서 한 번 실행하고 `.env.local`에 `SUPABASE_URL`과 `SUPABASE_SECRET_KEY`를 넣습니다. 비워두면 제보와 코인이 서버 메모리에만 저장돼서 서버를 끄면 사라집니다.
+- **코인·평가:** `supabase/03_report_votes.sql`, `supabase/04_requests.sql`을 순서대로 SQL Editor에서 실행합니다.
 - **폰 알림:** `supabase/02_push.sql`을 SQL Editor에서 한 번 실행하고 `node scripts/push-keys.mjs`로 키를 만듭니다. 키는 한 명만 만들어서 같이 씁니다.
 - **Vercel:** `.env.local`과 같은 값을 프로젝트 환경변수에도 넣습니다.
 
