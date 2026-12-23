@@ -57,20 +57,6 @@ export function hasUsableGpsAccuracy(position: PositionReading): boolean {
   );
 }
 
-export function verifyCampusLocation(position: PositionReading) {
-  const campusDistanceMeters = distanceMeters(position, CAMPUS_CENTER);
-  const campus = campusDistanceMeters <= CAMPUS_RADIUS_M;
-  const accurate = hasUsableGpsAccuracy(position);
-
-  return {
-    allowed: campus && accurate,
-    campus,
-    accurate,
-    campusDistanceMeters,
-    accuracyMeters: position.accuracyMeters,
-  };
-}
-
 export function verifyPlaceLocation(position: PositionReading, place: LatLng) {
   const campusDistanceMeters = distanceMeters(position, CAMPUS_CENTER);
   const placeDistanceMeters = distanceMeters(position, place);
