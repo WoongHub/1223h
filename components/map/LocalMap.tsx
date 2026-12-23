@@ -50,7 +50,7 @@ export function LocalMap({pins,center,location,heading,covered,onView,onGroup,on
   },[]);
   useEffect(()=>{
     if(!center)return;
-    const frame=requestAnimationFrame(()=>{const s=latestSize.current,p=project(center,s);move("accuracyMeters" in center?unproject(p.x,p.y+covered()/2,s):{lat:center.lat-0.00045,lng:center.lng});if(!("accuracyMeters" in center))setZoom(18)});
+    const frame=requestAnimationFrame(()=>{const s="accuracyMeters" in center?latestSize.current:256*2**18,p=project(center,s);move(unproject(p.x,p.y+covered()/2,s));if(!("accuracyMeters" in center))setZoom(18)});
     return ()=>cancelAnimationFrame(frame);
   },[center,covered]);
   useEffect(()=>{

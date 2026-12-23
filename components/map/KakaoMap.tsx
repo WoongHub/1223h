@@ -111,7 +111,7 @@ export function KakaoMap({ appKey, pins, center, location, heading, covered, onV
   useEffect(()=>{
     if(!ready||!center)return;
     if(!("accuracyMeters" in center))ready.map.setLevel(2);
-    const shift="accuracyMeters" in center?hiddenLat(ready.map,container.current,covered()):0.00045;
+    const shift=hiddenLat(ready.map,container.current,covered());
     ready.map.panTo(new ready.maps.LatLng(center.lat-shift,center.lng));
   },[ready,center,covered]);
   useEffect(()=>{

@@ -133,13 +133,22 @@ export function MapScreen({user}:{user:string|null}){
   const [toast,say]=useState("");
   const [previous,remember]=useState<Panel>("home");
   const pointer=useRef({start:0,height:0,dragged:false});
+  // 장소를 눌러 목록 창을 최대로 올린 상태면 그 장소, 겹친 장소들을 누른 상태면 "group"
+  const [raised,raise]=useState<Place|"group">();
   const {term,floor}=searchParts(query);
   const searching=panel==="search"||panel==="select";
   const sheet=panel==="detail"||panel==="report"||panel==="profile"||panel==="brief";
   const additions=new Map([...extra.places,...remote,...(place?[place]:[])].map(p=>[p.id,p]));
   const places=[...PLACES,...[...additions.values()].filter(p=>p.id.startsWith("kakao-"))];
   const find=(id:string)=>places.find(p=>p.id===id);
-  function home(){setGroup([]);set("home");search("");filterBy("all");choose(undefined);results([]);msg("");}
+  function home(){setGroup([]);set("home");search("");filterBy("all");choose(undefined);results([]);msg("");lower();}
+  // 창을 원래 높이로 내리고, 보던 장소가 검색창에 가리지 않게 다시 가운데로 맞춘다.
+  function lower(){
+    if(!raised)return;
+    if(raised!=="group")focusMap({...raised});
+    raise(undefined);
+    resizeTray(undefined);
+  }
   function reportNearby(now:number){
     const cached=lastFix.current;
     if(!cached || now-cached.time>30000){
@@ -158,12 +167,13 @@ export function MapScreen({user}:{user:string|null}){
   function resetMap(){
     home();
     resizeTray(undefined);
-    focusMap(undefined);
+    if(!raised||raised==="group")focusMap(undefined);
     setLimit(40);
     say("");
   }
   function open(p:Place,report=false){
     follow(false);setGroup([]);choose(p);focusMap({...p});scopeTo({floor:p.id==="dongcheon-gwan-library"?floor:"",facility:""});
+    raise(p);resizeTray(window.innerHeight*0.8);
     remember(panel);set(report?"report":"detail");
     if(member && f.demand && !report)void updatePlace("hit",p).catch(()=>{});
   }
@@ -175,7 +185,7 @@ export function MapScreen({user}:{user:string|null}){
     function keyDown(e:KeyboardEvent){if(e.key==="Escape")home()}
     window.addEventListener("keydown",keyDown);
     return()=>window.removeEventListener("keydown",keyDown);
-  },[]);
+  });
   useEffect(()=>{
     let active=true;
     const timer=setTimeout(async()=>{
@@ -229,7 +239,7 @@ export function MapScreen({user}:{user:string|null}){
   const mine=reports?.filter(r=>r.own)??[];
   return <main className={styles.screen} style={{"--tray":trayHeight?trayHeight+"px":"19dvh"} as CSSProperties}>
     <div className={styles.mapArea}>
-      {key?<KakaoMap appKey={key} pins={pins} onPan={stopFollow} dismiss={group.length?resetMap:undefined} location={location} heading={heading} covered={covered} center={center} onView={setView} onGroup={rows=>{stopFollow();setLimit(40);setGroup(rows);if(panel!=="select")set("search")}}/>:<PreviewMap pins={pins.slice(0,30)}/>}
+      {key?<KakaoMap appKey={key} pins={pins} onPan={stopFollow} dismiss={group.length?resetMap:undefined} location={location} heading={heading} covered={covered} center={center} onView={setView} onGroup={rows=>{stopFollow();setLimit(40);setGroup(rows);raise("group");resizeTray(window.innerHeight*0.8);if(panel!=="select")set("search")}}/>:<PreviewMap pins={pins.slice(0,30)}/>}
       {!sheet&&<div className={styles.top}>
         <div className="searchBar">
           <Icon name="search"/>
