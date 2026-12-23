@@ -18,6 +18,3 @@
 .three button { align-items: center; padding: 0; }
 .two strong, .three strong { font-size: 18px; }
 .two span, .three span { font-size: 13px; }
-
-.nickname { display: flex; flex-direction: column; gap: 8px; font-size: 16px; font-weight: 600; }
-.nickname input { height: 48px; padding: 0 14px; border: 2px solid #c9d2d8; border-radius: 12px; font-size: 16px; font-weight: 400; }
