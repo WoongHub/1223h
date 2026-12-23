@@ -212,12 +212,13 @@ export function MapScreen({user}:{user:string|null}){
   const distance=(p:Place)=>(p.lat-origin.lat)**2+0.63*(p.lng-origin.lng)**2;
   const inView=(p:Place)=>view ? p.lat>=view.south && p.lat<=view.north &&
     p.lng>=view.west && p.lng<=view.east : distance(p)<0.00002;
+  const inFilter=(p:Place)=>filter==="all"||(filter==="campus"?onCampus(p):filter===p.category);
   const list=places.filter(p=>{
-    if(panel==="favorites")return extra.favorites.includes(p.id);
+    if(panel==="favorites")return extra.favorites.includes(p.id)&&inFilter(p);
     if(panel==="demand")return !!extra.demand[p.id];
     if(!searching)return activeIds.has(p.id) || place?.id===p.id ||
       (inView(p) && (onCampus(p) || (view?.level??3)<=3));
-    if(filter==="campus" ? !onCampus(p) : filter!=="all" && filter!==p.category)return false;
+    if(!inFilter(p))return false;
     if(floor && p.category!=="campus")return false;
     if(!term)return filter==="campus" || inView(p) || (panel==="select" && !!location && distanceMeters(location,p)<=30);
     return matches(p,term,f.aliases)||remote.some(r=>r.id===p.id);
@@ -262,7 +263,7 @@ export function MapScreen({user}:{user:string|null}){
       </div>
       {!sheet&&<div className={styles.filters}>
         {filters.map(k=><button key={k} aria-pressed={filter===k} onClick={()=>{
-          setGroup([]);if(trayHeight && trayHeight<120)resizeTray(undefined);filterBy(k);results([]);setLimit(40);if(panel!=="select")set(k==="all"&&!query?"home":"search");
+          setGroup([]);if(trayHeight && trayHeight<120)resizeTray(undefined);filterBy(k);results([]);setLimit(40);if(panel!=="select"&&panel!=="favorites")set(k==="all"&&!query?"home":"search");
         }}>{k==="all"?"전체":CATEGORY_LABEL[k]}</button>)}
       </div>}
     </div>
