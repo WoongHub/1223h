@@ -167,7 +167,13 @@ function PinOverlay({ maps, map, pin }: { maps: KakaoMaps; map: KakaoMapInstance
     return () => overlay.setMap(null);
   }, [maps, map, element, lat, lng]);
 
-  return createPortal(<Pin {...pin} />, element);
+  // 카카오는 처음 크기로만 위치를 맞추므로, 크기가 0인 점에 걸어 핀이 말풍선으로 커져도 밀리지 않게 한다.
+  return createPortal(
+    <div style={{ position: "relative", width: 0, height: 0 }}>
+      <div style={{ position: "absolute", width: "max-content", transform: "translate(-50%, -50%)" }}><Pin {...pin} /></div>
+    </div>,
+    element,
+  );
 }
 
 /** 목록 창에 가린 만큼, 보이는 부분의 가운데와 지도 가운데의 위도 차이 */
@@ -206,14 +212,44 @@ function clusterPins(pins:PinData[],level:number,onGroup:(rows:Place[])=>void){
   for(const pin of pins){
     const near=features.clusters && !pin.selected && grouped.find(g=>!g.selected &&
       distanceMeters(g.place,pin.place)< PIN_GAP * 2**(level-3));
-    if(!near){grouped.push({...pin, showAge: level === 1});continue;}
+    if(!near){grouped.push({...pin});continue;}
     near.group=(near.group??0)+1;
     const rows=stacks.get(near)??[near.place];
     rows.push(pin.place);
     stacks.set(near,rows);
     near.open=()=>onGroup(rows);
   }
-  return grouped;
+  return level===1?withBubbles(grouped):grouped;
+}
+
+// 말풍선 크기(픽셀). 이름은 최대 너비에서 잘린다.
+const BUBBLE={width:165,height:48,gap:9};
+
+/** 가장 크게 확대했을 때, 다른 핀이나 말풍선을 가리지 않는 핀만 말풍선으로 바꾼다. */
+function withBubbles(pins:PinData[]):PinData[]{
+  type Box={left:number;top:number;right:number;bottom:number};
+  const at=pins.map(({place})=>({x:place.lng*88200*4,y:-place.lat*111195*4}));
+  const dots=at.map(({x,y}):Box=>({left:x-12,top:y-12,right:x+12,bottom:y+12}));
+  const placed:Box[]=[];
+  const hit=(a:Box,b:Box)=>a.left<b.right&&b.left<a.right&&a.top<b.bottom&&b.top<a.bottom;
+  const result=[...pins];
+  const weight=(p:PinData)=>p.selected?2:p.report||p.demand?1:0;
+  const order=pins.map((_,i)=>i).sort((a,b)=>weight(pins[b])-weight(pins[a]));
+  for(const i of order){
+    const pin=pins[i],{x,y}=at[i];
+    const edges=pin.edge==="left"||pin.edge==="right"?[pin.edge]:["center","left","right"];
+    const options=[!!pin.below,!pin.below].flatMap(below=>edges.map(edge=>({below,edge})));
+    for(const {below,edge} of options){
+      const left=x-BUBBLE.width*(edge==="left"?0.16:edge==="right"?0.84:0.5);
+      const top=below?y+BUBBLE.gap:y-BUBBLE.gap-BUBBLE.height;
+      const box={left,top,right:left+BUBBLE.width,bottom:top+BUBBLE.height};
+      if(placed.some(b=>hit(box,b))||dots.some((d,j)=>j!==i&&hit(box,d)))continue;
+      placed.push(box);
+      result[i]={...pin,below,edge,showAge:true};
+      break;
+    }
+  }
+  return result;
 }
 
 function tapPlace(pins:PinData[],point:LatLng,level:number,onGroup:(rows:Place[])=>void){
