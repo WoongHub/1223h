@@ -306,7 +306,7 @@ export function MapScreen({user}:{user:string|null}){
         <small>최근 제보에서 확인 수와 관련 키워드를 반영해 골랐어요.</small>
         {ranked.map(r=>{const p=find(r.placeId);return p&&<div key={p.id}>{row(p)}{r.note&&<p>{r.note}</p>}</div>})}
       </div>}
-      {!sheet&&<div key={panel} className="trayBody">
+      {!sheet&&<div key={panel} className="trayBody" data-list={panel!=="home"}>
         {error?<p>제보를 불러오지 못했어요.</p>:panel==="home"&&!member?
           <><Link className="line" href="/login"><b>로그인하고 실시간 상태 보기</b><Icon name="arrow"/></Link>
           <small>직접 제보한 장소는 30분 동안 볼 수 있어요.</small></>:
