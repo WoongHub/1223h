@@ -2,6 +2,7 @@ import { applyVoteInMemory, awardCoinsInMemory } from "../coins/store";
 import { hasDb, rpc, select, updateExpiry } from "../db";
 import { answerRequests, cancelRequest, createRequest, getBoard } from "../requests/store";
 import { getGuestState, GUEST_DAILY_LIMIT, listReports, saveReport } from "./store";
+import { listFavorites, setFavorite } from "../favorites/store";
 import { randomUUID } from "node:crypto";
 import { after, NextRequest, NextResponse } from "next/server";
 import { verifyPlaceLocation, type PositionReading } from "@/lib/geo";
@@ -120,11 +121,16 @@ export async function GET(req: NextRequest) {
     }
   }
   const me = member ? account(member) : null;
-  // 알림이나 요청 표를 못 읽어도 지도는 보여준다.
-  const [watch, board] = member
-    ? await Promise.all([listWatches(member).catch(() => null), getBoard(member).catch(() => null)])
-    : [null, null];
+  // 알림, 요청, 즐겨찾기 표를 못 읽어도 지도는 보여준다.
+  const [watch, board, favorites] = member
+    ? await Promise.all([listWatches(member).catch(() => null), getBoard(member).catch(() => null),
+        hasDb ? listFavorites(member).catch(() => null) : null])
+    : [null, null, null];
   if (me && watch) me.watch = new Set(watch);
+  if (me && favorites) {
+    me.favorites = new Set(favorites.map(row => row.placeId));
+    for (const {place} of favorites) if (place) db.places.set(place.id, place);
+  }
   const requests = board?.counts ?? {}, requested = board?.mine ?? [];
   const demand: Record<string,number> = {};
   if (member) {
@@ -196,6 +202,8 @@ export async function PUT(req:NextRequest) {
     const set=data.action==="watch"?me.watch:me.favorites;
     if(data.enabled) set.add(place.id); else set.delete(place.id);
     if(data.action==="watch") await setWatch(member,place.id,!!data.enabled);
+    else if(hasDb) await setFavorite(member,place,!!data.enabled)
+      .catch(error=>console.error("즐겨찾기 저장 실패", error)); // 05_favorites.sql 실행 전에는 메모리에만 둔다.
   } else if(data.action==="request") {
     if(!data.enabled) await cancelRequest(member,place.id);
     else if(!(await createRequest(member,place.id)))

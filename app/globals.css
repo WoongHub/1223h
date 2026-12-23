@@ -145,3 +145,6 @@ button svg {flex:none}
 .trayBody::-webkit-scrollbar,.drawer .page::-webkit-scrollbar,.drawer>main::-webkit-scrollbar {display:none}
 /* 긴 목록의 끝이 오른쪽 아래 버튼에 가리지 않게 여백을 둔다. */
 .trayBody[data-list=true] {padding-bottom:230px}
+
+/* 첫 화면 목록의 상태가 오른쪽 버튼에 가리지 않게 */
+.trayBody[data-home=true]>button {padding-right:56px}

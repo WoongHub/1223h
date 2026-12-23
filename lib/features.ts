@@ -3,5 +3,5 @@ export const features = {
   photos: false, masking: true, verification: true, renewal: true,
   requests: true, favorites: true, timeline: true, duration: false,
   watch: true, conflicts: true, aliases: true, clusters: true,
-  demand: true, briefing: true, withdraw: true, floors: true, nearby: true,
+  demand: true, briefing: false, withdraw: true, floors: true, nearby: true,
 };

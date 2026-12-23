@@ -242,7 +242,12 @@ export function MapScreen({user}:{user:string|null}){
   const displayed=group.length?group:list;
   const visible=pins.filter(p=>p.report && STATUS[p.report.status].blocked);
   const ranked=briefing(reports??[]);
-  const title=group.length?"이 위치의 장소":panel==="select"?"제보할 장소 선택":panel==="favorites"?"즐겨찾기":panel==="demand"?"제보가 필요한 곳":panel==="search"?"장소 검색":"지금 가면 헛걸음해요";
+  const title=group.length?"이 위치의 장소":panel==="select"?"제보할 장소 선택":panel==="favorites"?"즐겨찾기":panel==="demand"?"제보가 필요한 곳":panel==="search"?"장소 검색":"헛걸음하지 마세요";
+  // 첫 화면: 즐겨찾기를 못 가는 곳, 제보가 있는 곳, 나머지 순으로
+  const latestOf=(p:Place)=>reports?.find(r=>r.placeId===p.id);
+  const rank=(p:Place)=>{const r=latestOf(p);return !r?2:STATUS[r.status].blocked?0:1};
+  const saved=places.filter(p=>extra.favorites.includes(p.id))
+    .sort((a,b)=>rank(a)-rank(b)||(latestOf(b)?.createdAt??"").localeCompare(latestOf(a)?.createdAt??""));
   function row(p:Place){
     const latest=reports?.find(r=>r.placeId===p.id),info=latest&&STATUS[latest.status];
     return <button key={p.id} className={styles.row} onClick={()=>open(p,panel==="select")}>
@@ -324,14 +329,15 @@ export function MapScreen({user}:{user:string|null}){
         <small>최근 제보에서 확인 수와 관련 키워드를 반영해 골랐어요.</small>
         {ranked.map(r=>{const p=find(r.placeId);return p&&<div key={p.id}>{row(p)}{r.note&&<p>{r.note}</p>}</div>})}
       </div>}
-      {!sheet&&<div key={panel} className="trayBody" data-list={panel!=="home"}>
+      {!sheet&&<div key={panel} className="trayBody" data-list={panel!=="home"||saved.length>0} data-home={panel==="home"}>
         {error?<p>제보를 불러오지 못했어요.</p>:panel==="home"&&!member?
           <><Link className="line" href="/login"><b>로그인하고 실시간 상태 보기</b><Icon name="arrow"/></Link>
           <small>직접 제보한 장소는 30분 동안 볼 수 있어요.</small></>:
           <div className="line"><h1>{title}</h1>{panel==="home"?f.briefing&&<button className="brief" onClick={()=>set("brief")}>브리핑 <Icon name="arrow"/></button>:
             <button aria-label="목록 닫기" onClick={home}><Icon name="close"/></button>}</div>}
         {panel==="demand"&&<small>최근 30분간 요청 3점, 정보 없는 장소 조회 1점</small>}
-        {panel==="home"?(visible.length?visible.map(x=>row(x.place)):member&&<p>현재 이용 제한 제보가 없어요.</p>):
+        {panel==="home"&&member&&<small>{saved.length?"즐겨찾기한 곳의 지금 상태예요.":"자주 가는 곳을 즐겨찾기해 보세요."}</small>}
+        {panel==="home"?member&&saved.map(row):
           displayed.length?<>{displayed.slice(0,limit).map(row)}
             {limit<displayed.length&&<button className="line" onClick={()=>setLimit(limit+40)}>더 보기 ({limit}/{displayed.length})</button>}</>:<p>{message||"해당하는 장소가 없어요."}</p>}
       </div>}
