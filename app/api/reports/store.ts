@@ -15,6 +15,32 @@ const dayStart = () => Math.floor((Date.now() + KST) / DAY) * DAY - KST;
 
 /** 제보한 사람. 회원이면 userId, 비회원이면 guestId 만 있다. */
 export type Reporter = { userId: string } | { guestId: string };
+const cooldownMs = COIN_COOLDOWN_MINUTES * 60_000;
+const sharedLimits = globalThis as typeof globalThis & { reportCooldowns?: Map<string,number> };
+const cooldowns = sharedLimits.reportCooldowns ??= new Map<string,number>();
+const keyFor = (who:Reporter, placeId:string) =>
+  JSON.stringify(["userId" in who ? "u" : "g", "userId" in who ? who.userId : who.guestId, placeId]);
+
+// 철회되거나 지도에서 만료된 제보도 등록 시각을 기준으로 제한한다.
+export function localRetryAt(who:Reporter, placeId:string) {
+  const now = Date.now();
+  for (const [key,until] of cooldowns) if (until <= now) cooldowns.delete(key);
+  return cooldowns.get(keyFor(who,placeId)) ?? 0;
+}
+
+export function recordLocalReport(who:Reporter, placeId:string) {
+  cooldowns.set(keyFor(who,placeId), Date.now()+cooldownMs);
+}
+
+export async function reportRetryAt(who:Reporter, placeId:string) {
+  if (!hasDb) return localRetryAt(who,placeId);
+  const [row] = await select<{created_at:string}>("reports", {
+    select:"created_at",place_id:"eq."+placeId,
+    ...("userId" in who ? {user_id:"eq."+who.userId} : {guest_id:"eq."+who.guestId}),
+    created_at:"gt."+new Date(Date.now()-cooldownMs).toISOString(),order:"created_at.desc",limit:"1",
+  });
+  return row ? Date.parse(row.created_at)+cooldownMs : 0;
+}
 
 /** known: 최근에 제보한 적이 있는 비회원인지, access: 장소별로 볼 수 있는 마감 시각 */
 export type GuestState = { known: boolean; count: number; access: Record<string, number> };
@@ -80,13 +106,15 @@ export async function saveReport(
   status: ReportStatus,
   reporter: Reporter,
   expiry?: string,
-): Promise<{ limited: true } | { limited: false; coins: CoinResult | null }> {
+): Promise<{ limited: true; retryAt?:number } | { limited: false; coins: CoinResult | null }> {
   const now = new Date();
   const expiresAt = expiry ?? getExpiresAt(status, now).toISOString();
   const userId = "userId" in reporter ? reporter.userId : null;
   const guestId = "guestId" in reporter ? reporter.guestId : null;
 
   if (hasDb) {
+    const retryAt = await reportRetryAt(reporter,placeId);
+    if (retryAt > Date.now()) return {limited:true,retryAt};
     return rpc("add_report", {
       p_place_id: placeId,
       p_status: status,
@@ -101,6 +129,9 @@ export async function saveReport(
   }
 
   if (guestId && (await getGuestState(guestId)).count >= GUEST_DAILY_LIMIT) return { limited: true };
+  const retryAt = localRetryAt(reporter,placeId);
+  if(retryAt) return {limited:true,retryAt};
+  recordLocalReport(reporter,placeId);
   memory.push({
     id: randomUUID(),
     placeId,

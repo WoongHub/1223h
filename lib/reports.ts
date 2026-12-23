@@ -18,7 +18,15 @@ export async function getRemaining() {
   return (await readReports()).remaining;
 }
 
-export class LimitError extends Error {}
+export async function getReportLimits(placeId:string) {
+  const response = await fetch("/api/reports?limitPlace="+encodeURIComponent(placeId),{cache:"no-store"});
+  if(!response.ok) throw new Error("제보 가능 시간 조회 실패");
+  return response.json() as Promise<{remaining:number|null; retryAt:number}>;
+}
+
+export class LimitError extends Error {
+  constructor(message:string, readonly retryAt?:number) { super(message); }
+}
 
 export async function addReport(input: {
   placeId: string;
@@ -31,7 +39,10 @@ export async function addReport(input: {
     headers: {"Content-Type":"application/json"},
     body: JSON.stringify(input),
   });
-  if (response.status === 429) throw new LimitError((await response.json()).message);
+  if (response.status === 429) {
+    const {message,retryAt}=await response.json();
+    throw new LimitError(message,retryAt);
+  }
   if (!response.ok) throw new Error("제보 등록 실패");
   listeners.forEach((notify) => notify());
   return ((await response.json()) as {coins: CoinResult | null}).coins;
