@@ -45,7 +45,11 @@ export function ReportForm({ place, close, saved, initialFloor="", initialFacili
   const [limited, setLimited] = useState("");
   const [retryAt,setRetryAt] = useState(0);
   const [now,setNow] = useState(()=>Date.now());
-  const cooling = retryAt > now;
+  const secondsLeft = Math.max(0, Math.ceil((retryAt - now) / 1000));
+  const cooling = secondsLeft > 0;
+  const countdown = secondsLeft >= 60
+    ? `${Math.floor(secondsLeft / 60)}분 ${String(secondsLeft % 60).padStart(2, "0")}초`
+    : `${secondsLeft}초`;
   useEffect(()=>{
     if (!cooling) return;
     const timer=setInterval(()=>setNow(Date.now()),1000);
@@ -167,7 +171,7 @@ export function ReportForm({ place, close, saved, initialFloor="", initialFacili
               phase === "failed" ? "제보를 올리지 못했어요. 다시 눌러주세요" : LOCATION_TEXT[location]}
           </p>
           <button className="primary" disabled={cooling || processing || !status || location !== "near" || phase === "sending"}>
-            {cooling ? `${Math.ceil((retryAt-now)/60000)}분 후 다시 제보 가능` : phase === "sending" ? "올리는 중" : "제보하기"}
+            {cooling ? `${countdown} 후 다시 제보 가능` : phase === "sending" ? "올리는 중" : "제보하기"}
           </button>
         </div>
       </form>
