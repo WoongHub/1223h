@@ -1,8 +1,8 @@
 import { applyVoteInMemory, awardCoinsInMemory } from "../coins/store";
 import { hasDb, rpc, select, updateExpiry } from "../db";
 import { answerRequests, cancelRequest, createRequest, getBoard } from "../requests/store";
-import { getGuestState, GUEST_DAILY_LIMIT, listReports, saveReport } from "./store";
 import { listFavorites, setFavorite } from "../favorites/store";
+import { getGuestState, GUEST_DAILY_LIMIT, listReports, saveReport, localRetryAt, recordLocalReport, reportRetryAt } from "./store";
 import { randomUUID } from "node:crypto";
 import { after, NextRequest, NextResponse } from "next/server";
 import { verifyPlaceLocation, type PositionReading } from "@/lib/geo";
@@ -95,8 +95,15 @@ type Totals = {agree:number; disagree:number; myVote?:"agree"|"disagree"};
 
 export async function GET(req: NextRequest) {
   const member = await currentUserId();
-  const db = await syncReports();
   const guest = req.cookies.get(cookie)?.value ?? "";
+  const target = req.nextUrl.searchParams.get("limitPlace");
+  if (target) {
+    const who = member ? {userId:member} : /^[0-9a-f-]{36}$/.test(guest) ? {guestId:guest} : null;
+    const retryAt = who ? await reportRetryAt(who,target) : 0;
+    const remaining = member ? null : limit - (hasDb ? (await getGuestState(guest)).count : store().counts.get(guest)??0);
+    return NextResponse.json({retryAt,remaining},{headers:{"Cache-Control":"private, no-store"}});
+  }
+  const db = await syncReports();
   const state = hasDb && !member ? await getGuestState(guest) : null;
   const count = state?.count ?? db.counts.get(guest) ?? 0;
   const allowed = state ? new Map(Object.entries(state.access)) : views.get(guest);
@@ -203,7 +210,7 @@ export async function PUT(req:NextRequest) {
     if(data.enabled) set.add(place.id); else set.delete(place.id);
     if(data.action==="watch") await setWatch(member,place.id,!!data.enabled);
     else if(hasDb) await setFavorite(member,place,!!data.enabled)
-      .catch(error=>console.error("즐겨찾기 저장 실패", error)); // 05_favorites.sql 실행 전에는 메모리에만 둔다.
+      .catch(error=>console.error("즐겨찾기 저장 실패", error)); // 06_favorites.sql 실행 전에는 메모리에만 둔다.
   } else if(data.action==="request") {
     if(!data.enabled) await cancelRequest(member,place.id);
     else if(!(await createRequest(member,place.id)))
@@ -232,6 +239,11 @@ export async function DELETE(req:NextRequest) {
   const place=placeFor(report.placeId);
   if(place) announce(place,"제보가 철회됐어요",author);
   return NextResponse.json({ok:true});
+}
+
+function cooldownResponse(retryAt:number) {
+  return NextResponse.json({message:"이 장소에는 아직 다시 제보할 수 없어요.",retryAt},
+    {status:429,headers:{"Retry-After":String(Math.max(1,Math.ceil((retryAt-Date.now())/1000)))}});
 }
 
 export async function POST(req: NextRequest) {
@@ -269,7 +281,13 @@ export async function POST(req: NextRequest) {
       newGuest = true;
     }
     author = id;
-    if (!hasDb) {
+  }
+  const reporter = member ? {userId:member} : {guestId:author!};
+  if (!hasDb) {
+    const retryAt = localRetryAt(reporter,place.id);
+    if (retryAt) return cooldownResponse(retryAt);
+    if ("guestId" in reporter && reporter.guestId) {
+    const id = reporter.guestId;
     const count = db.counts.get(id) ?? 0;
     if (count >= limit)
       return NextResponse.json({message:"오늘의 비회원 제보 5회를 모두 사용했어요."}, {status:429});
@@ -278,14 +296,15 @@ export async function POST(req: NextRequest) {
     places.set(input.placeId, Date.now() + 30 * 60_000);
     views.set(id, places);
     }
+    recordLocalReport(reporter,place.id);
   }
   const now = new Date();
   const expiresAt = expiry(input.status,now,minutes).toISOString();
   let id = randomUUID() as string;
   let coins: CoinResult | null = null;
   if (hasDb) {
-    const reporter = member ? {userId: member} : {guestId: author!};
     const result = await saveReport(place.id, input.status, reporter, expiresAt);
+    if (result.limited && result.retryAt) return cooldownResponse(result.retryAt);
     if (result.limited) return NextResponse.json({message:"오늘의 비회원 제보 5회를 모두 사용했어요."}, {status:429});
     coins = result.coins;
     const [row] = await select<{id:string}>("reports", {

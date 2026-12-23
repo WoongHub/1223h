@@ -11,7 +11,8 @@ import {
   verifyPlaceLocation,
   type PositionReading,
 } from "@/lib/geo";
-import { addReport, getRemaining, LimitError } from "@/lib/reports";
+import { addReport, getReportLimits, LimitError } from "@/lib/reports";
+import { COIN_COOLDOWN_MINUTES } from "@/lib/coins";
 import { features } from "@/lib/features";
 import { Photo } from "./Photo";
 import { STATUS, periods } from "@/lib/status";
@@ -42,12 +43,27 @@ export function ReportForm({ place, close, saved, initialFloor="", initialFacili
   const [position, setPosition] = useState<PositionReading | null>(null);
   const [remaining, setRemaining] = useState<number | null>(null);
   const [limited, setLimited] = useState("");
+  const [retryAt,setRetryAt] = useState(0);
+  const [now,setNow] = useState(()=>Date.now());
+  const secondsLeft = Math.max(0, Math.ceil((retryAt - now) / 1000));
+  const cooling = secondsLeft > 0;
+  const countdown = secondsLeft >= 60
+    ? `${Math.floor(secondsLeft / 60)}분 ${String(secondsLeft % 60).padStart(2, "0")}초`
+    : `${secondsLeft}초`;
+  useEffect(()=>{
+    if (!cooling) return;
+    const timer=setInterval(()=>setNow(Date.now()),1000);
+    return ()=>clearInterval(timer);
+  },[cooling]);
   const [phase, setPhase] = useState<"editing" | "sending" | "failed" | "done">("editing");
 
   useEffect(() => {
     let alive = true;
-    const refresh = () => getRemaining().then((value) => {
-      if (alive) setRemaining(value);
+    const refresh = () => getReportLimits(place.id).then((value) => {
+      if (!alive) return;
+      setRemaining(value.remaining);
+      setRetryAt(value.retryAt);
+      setNow(Date.now());
     }).catch(() => {});
     refresh();
     window.addEventListener("focus", refresh);
@@ -70,7 +86,7 @@ export function ReportForm({ place, close, saved, initialFloor="", initialFacili
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (processing || !status || location !== "near" || phase === "sending") return;
+    if (cooling || processing || !status || location !== "near" || phase === "sending") return;
     setPhase("sending");
     try {
       const reward = await addReport({place, note:note.trim()||undefined,photo,minutes:minutes||undefined,
@@ -79,6 +95,12 @@ export function ReportForm({ place, close, saved, initialFloor="", initialFacili
       setPhase("done");
     } catch (error) {
       if (error instanceof LimitError) {
+        if (error.retryAt) {
+          setRetryAt(error.retryAt);
+          setNow(Date.now());
+          setPhase("editing");
+          return;
+        }
         if (error.message.includes("5회")) setRemaining(0);
         else setLimited(error.message);
       }
@@ -145,10 +167,11 @@ export function ReportForm({ place, close, saved, initialFloor="", initialFacili
         <div className="bottom">
           {remaining !== null && <p className="muted">오늘 남은 비회원 제보 {remaining}/5회</p>}
           <p className="muted" role="status">
-            {phase === "failed" ? "제보를 올리지 못했어요. 다시 눌러주세요" : LOCATION_TEXT[location]}
+            {cooling ? `같은 장소에는 ${COIN_COOLDOWN_MINUTES}분에 한 번만 제보할 수 있어요.` :
+              phase === "failed" ? "제보를 올리지 못했어요. 다시 눌러주세요" : LOCATION_TEXT[location]}
           </p>
-          <button className="primary" disabled={processing || !status || location !== "near" || phase === "sending"}>
-            {phase === "sending" ? "올리는 중" : "제보하기"}
+          <button className="primary" disabled={cooling || processing || !status || location !== "near" || phase === "sending"}>
+            {cooling ? `${countdown} 후 다시 제보 가능` : phase === "sending" ? "올리는 중" : "제보하기"}
           </button>
         </div>
       </form>
