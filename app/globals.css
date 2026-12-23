@@ -89,9 +89,9 @@ button svg {flex:none}
 .drawer .plainBack{align-self:flex-start}
 .line {justify-content:space-between;min-height:36px}
 .line>:first-child{margin-right:auto}
-/* 오른쪽 아래 버튼과 겹치지 않게 제목 바로 옆에 둔다. */
-.trayBody .line>h1 {margin-right:0}
-.trayBody .line>h1+button {margin-right:auto}
+/* 브리핑은 오른쪽 아래 버튼과 겹치지 않게 제목 바로 옆에 둔다. */
+.trayBody .line>h1:has(+.brief) {margin-right:0}
+.trayBody .line>h1+.brief {margin-right:auto}
 .line .brief {background:transparent;color:var(--accent);padding:0;gap:1px;font-size:13px}
 .brief svg{width:15px}
 .detail {overflow-wrap:anywhere}
