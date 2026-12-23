@@ -175,11 +175,12 @@ export function MapScreen({user}:{user:string|null}){
     setLimit(40);
     say("");
   }
-  // 장소나 내 정보 창을 오른쪽 버튼 높이까지 끌어내리면 지도를 누른 것처럼 닫는다. 쓰던 제보는 지우지 않는다.
+  // 어느 창이든 오른쪽 버튼 위에서 버튼 높이까지 끌어내리면 지도를 누른 것처럼 닫는다.
+  // 처음부터 버튼보다 낮던 창은 더 내려도 닫지 않아서, 즐겨찾기 지도 등을 넓게 볼 수 있다.
   function letGo(sheet:HTMLElement){
-    if(panel!=="detail"&&panel!=="profile"&&!group.length)return;
-    const tools=document.querySelector(".mapTools")?.getBoundingClientRect().top;
-    if(sheet.getBoundingClientRect().top>=(tools??window.innerHeight-TOOLS_HEIGHT))resetMap();
+    const top=document.querySelector(".mapTools")?.getBoundingClientRect().top;
+    const limit=top===undefined?TOOLS_HEIGHT:window.innerHeight-top;
+    if(pointer.current.height>limit && sheet.offsetHeight<=limit)resetMap();
   }
   function open(p:Place,report=false){
     follow(false);setGroup([]);choose(p);focusMap({...p});scopeTo({floor:p.id==="dongcheon-gwan-library"?floor:"",facility:""});
