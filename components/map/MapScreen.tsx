@@ -1,7 +1,6 @@
 "use client";
 import { CoinChip } from "@/components/coin/CoinChip";
 import { syncPush } from "../push/push";
-import { useCoins } from "@/components/coin/useCoins";
 import Link from "next/link";
 import {useCallback,useEffect,useRef,useState,type CSSProperties} from "react";
 import { PLACES, onCampus, matches, searchParts } from "@/lib/places";
@@ -12,7 +11,7 @@ import { updatePlace,withdraw } from "@/lib/reports";
 import { CAMPUS_CENTER, PLACE_RADIUS_M, distanceMeters, verifyPlaceLocation, type LatLng, type PositionReading } from "@/lib/geo";
 import { features as f } from "@/lib/features";
 import { briefing } from "@/lib/briefing";
-import { PlaceAccess } from "./PlaceAccess";
+import { PlaceDetail } from "../report/PlaceDetail";
 import { ReportForm } from "../report/ReportForm";
 import { KakaoMap, type View } from "./KakaoMap";
 import { Icon } from "./Icon";
@@ -22,13 +21,6 @@ import { PreviewMap } from "./PreviewMap";
 import { useHeading } from "./useHeading";
 
 const key=process.env.NEXT_PUBLIC_KAKAO_MAP_KEY;
-function ProfileCredits(){
-  const {account,error}=useCoins();
-  return <Link href="/coins" className="line">
-    <strong>보유 크레딧</strong>
-    <span>{error?"조회 실패":account ? account.balance.toLocaleString("ko-KR")+" 크레딧" : "조회 중…"} ›</span>
-  </Link>;
-}
 const filters:("all"|PlaceCategory)[]=["all","campus","restaurant","cafe"];
 type Panel="home"|"search"|"select"|"detail"|"report"|"profile"|"brief"|"favorites"|"demand";
 export function MapScreen({user}:{user:string|null}){
@@ -294,7 +286,7 @@ export function MapScreen({user}:{user:string|null}){
           if(e.detail && pointer.current.dragged)return;
           resizeTray(e.currentTarget.parentElement!.offsetHeight>window.innerHeight*0.46?undefined:window.innerHeight*0.65);
         }}><i/></button>
-      {panel==="detail"&&place&&<PlaceAccess key={place.id} place={place} initialFloor={scope.floor} close={home}
+      {panel==="detail"&&place&&<PlaceDetail key={place.id} place={place} initialFloor={scope.floor} close={home}
         compose={(floor,facility)=>{scopeTo({floor,facility});remember("detail");set("report")}}/>}
       {panel==="report"&&place&&<ReportForm place={place} initialFloor={scope.floor} initialFacility={scope.facility}
         close={()=>previous==="detail"?set("detail"):home()} saved={home}/>}
@@ -302,7 +294,6 @@ export function MapScreen({user}:{user:string|null}){
         <div className="line"><h1 className="title">내 정보</h1><button onClick={home} aria-label="닫기"><Icon name="close"/></button></div>
         {!member?<Link className="primary" href="/login">카카오 로그인</Link>:<>
           <p>카카오 회원 · 익명으로 활동 중</p>
-          <ProfileCredits/>
           {extra.notices.length>0&&<><div className="line"><b>새 알림</b><button onClick={()=>updatePlace("clear").catch(()=>say("다시 시도해 주세요"))}>모두 읽음</button></div>
           {extra.notices.map(n=><button key={n.id} onClick={()=>{const p=find(n.placeId);if(p)open(p)}}>{n.text}</button>)}</>}
           {[["즐겨찾기",extra.favorites],["헛걸음 방지 중",extra.watch],["내 요청",extra.requested]].map(([name,ids])=>
