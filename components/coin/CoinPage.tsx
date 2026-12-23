@@ -33,7 +33,7 @@ export function CoinPage() {
       </div>
 
       <section>
-        <h2 className={styles.heading}>받은 내역</h2>
+        <h2 className={styles.heading}>코인 내역</h2>
         {error && <p className="muted">코인을 불러오지 못했어요. 새로고침해 주세요.</p>}
         {!error && account?.entries.length === 0 && (
           <p className="muted">아직 받은 코인이 없어요. 첫 제보를 남겨보세요.</p>
@@ -43,9 +43,10 @@ export function CoinPage() {
             <li key={entry.id}>
               <span>
                 <strong>{getPlace(entry.placeId)?.name ?? "삭제된 장소"}</strong>
-                <span className="muted">{STATUS[entry.status].label} 제보 · {timeAgo(entry.createdAt)}</span>
+                <span className="muted">{STATUS[entry.status].label} 제보
+                  {entry.amount===1?" · 좋아요":entry.amount===-1?" · 싫어요":""} · {timeAgo(entry.createdAt)}</span>
               </span>
-              <b>+{entry.amount}</b>
+              <b>{entry.amount>0?"+":""}{entry.amount}</b>
             </li>
           ))}
         </ul>

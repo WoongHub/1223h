@@ -11,16 +11,20 @@
 .list i { flex: none; width: 12px; height: 12px; border-radius: 50%; }
 .list li > span:nth-child(2) { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 
-.two, .three { display: grid; gap: 10px; }
-.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.single, .three { display: grid; gap: 10px; }
+.single { grid-template-columns: 1fr; }
 .three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.two button, .three button { display: flex; flex-direction: column; justify-content: center; gap: 4px; min-height: 92px; padding: 0 14px; border: 2px solid #c9d2d8; border-radius: 14px; background: #fff; text-align: left; }
+.single button, .three button { display: flex; flex-direction: column; justify-content: center; gap: 4px; min-height: 92px; padding: 0 14px; border: 2px solid #c9d2d8; border-radius: 14px; background: #fff; text-align: left; }
 .three button { align-items: center; padding: 0; }
-.two strong, .three strong { font-size: 18px; }
-.two span, .three span { font-size: 13px; }
+.single strong, .three strong { font-size: 18px; }
+.single span, .three span { font-size: 13px; }
 
-.votes { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:8px; }
-.votes button { background:white; border:1px solid var(--line); border-radius:12px; min-height:48px; font-weight:600; }
-.votes b { margin-left:4px; color:var(--accent); }
-.votes button:disabled { cursor:default; color:var(--muted); }
-.votes button[aria-pressed="true"] { color:var(--accent); border-color:var(--accent); background:#eff5ff; }
+.row { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; overflow-wrap:anywhere; }
+.rating { max-width:100%; margin-left:auto; }
+.rating small { display:block; max-width:180px; }
+.votes { display:flex; gap:6px; }
+.row .votes button[type="button"] { border:1px solid var(--line); min-width:50px; min-height:44px; padding:0 9px; }
+.votes button:disabled { cursor:default; opacity:.55; }
+.row .votes button[aria-pressed="true"] { opacity:1; color:var(--accent); background:#eff5ff; }
+.row .votes button[aria-pressed="true"] svg { fill:currentColor; }
+details button.more[aria-expanded] { width:100%; color:var(--accent); }

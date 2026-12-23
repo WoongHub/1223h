@@ -13,11 +13,17 @@ export async function getAccount(userId: string): Promise<CoinAccount> {
     const entries = accounts.get(userId) ?? [];
     return { balance: sum(entries), entries: [...entries].reverse() };
   }
-  const rows = await select<CoinRow>("coin_entries", {
-    select: "id,place_id,status,amount,created_at",
-    user_id: `eq.${userId}`,
-    order: "created_at.desc",
-  });
+  const rows: CoinRow[] = [];
+  for (;;) {
+    const batch = await select<CoinRow>("coin_entries", {
+      select: "id,place_id,status,amount,created_at",
+      user_id: `eq.${userId}`,
+      order: "created_at.asc,id.asc", limit:"500", offset:String(rows.length),
+    });
+    rows.push(...batch);
+    if (batch.length < 500) break;
+  }
+  rows.reverse();
   const entries = rows.map((row) => ({
     id: row.id,
     placeId: row.place_id,
@@ -36,7 +42,7 @@ const accounts = (shared.campusCoins ??= new Map<string, CoinEntry[]>());
 export function awardCoinsInMemory(userId: string, placeId: string, status: ReportStatus): CoinResult {
   const entries = accounts.get(userId) ?? [];
   const since = new Date(Date.now() - COIN_COOLDOWN_MINUTES * 60_000).toISOString();
-  if (entries.some((entry) => entry.placeId === placeId && entry.createdAt > since)) {
+  if (entries.some((entry) => entry.amount === COINS_PER_REPORT && entry.placeId === placeId && entry.createdAt > since)) {
     return { earned: 0, balance: sum(entries) };
   }
   const next = [
@@ -45,4 +51,10 @@ export function awardCoinsInMemory(userId: string, placeId: string, status: Repo
   ];
   accounts.set(userId, next);
   return { earned: COINS_PER_REPORT, balance: sum(next) };
+}
+
+export function applyVoteInMemory(userId:string, placeId:string, status:ReportStatus, amount:1|-1) {
+  const entries = accounts.get(userId) ?? [];
+  entries.push({id:randomUUID(),placeId,status,amount,createdAt:new Date().toISOString()});
+  accounts.set(userId,entries);
 }

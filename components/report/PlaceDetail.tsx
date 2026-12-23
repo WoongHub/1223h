@@ -2,14 +2,14 @@
 import Link from "next/link";
 import Image from "next/image";
 import { useState } from "react";
-import { CATEGORY_LABEL, STATUS, timeAgo, conflict } from "@/lib/status";
+import { CATEGORY_LABEL, STATUS, timeAgo, conflict, isRecentReport } from "@/lib/status";
 import type { Place } from "@/lib/types";
 import { features as f } from "@/lib/features";
 import { useReports } from "@/lib/useReports";
 import { withdraw,updatePlace,type VerifiedReport } from "@/lib/reports";
 import { Icon } from "../map/Icon";
 import { PushStatus, usePush } from "../push/PushStatus";
-import { Verification } from "./Verification";
+import { Verification, useVoteLocation } from "./Verification";
 import styles from "./report.module.css";
 
 type Props={place:Place; initialFloor?:string; close?:()=>void; compose?:(floor:string,facility:string)=>void};
@@ -27,6 +27,9 @@ export function PlaceDetail({ place,initialFloor="",close,compose }:Props) {
   const facilities=[...new Set(onFloor.flatMap(r=>r.facility?[r.facility]:[]))];
   const mine=onFloor.filter(r=>!facility||facility===r.facility);
   const latest=mine[0];
+  const recent=mine.filter(r=>isRecentReport(r));
+  const [showAll,setShowAll]=useState(false);
+  const canVote=useVoteLocation(place, member && f.verification && recent.some(r=>!r.own&&!r.myVote));
   const info=latest && STATUS[latest.status];
   const fav=extra.favorites.includes(place.id),watch=extra.watch.includes(place.id),asked=extra.requested.includes(place.id);
   async function run(fn:Promise<void>){
@@ -55,16 +58,24 @@ export function PlaceDetail({ place,initialFloor="",close,compose }:Props) {
           <span>{timeAgo(latest.confirmedAt??latest.createdAt)} {latest.confirmedAt?"확인":"제보"} · {new Date(latest.expiresAt).toLocaleTimeString("ko-KR",{timeZone:"Asia/Seoul",hour:"2-digit",minute:"2-digit",hourCycle:"h23"})}까지</span>
         </section>
         {f.conflicts&&conflict(mine)&&<p className="warn">제보가 엇갈려요. 현장 확인이 필요합니다.</p>}
-        {latest.note&&<p>{latest.note}</p>}
-        {latest.photo&&<Image width={640} height={400} unoptimized className="evidence" alt="현장 사진" src={"/api/reports?photo="+latest.id}/>}
-        {latest.own&&<div className="line">내 제보{remove(latest)}</div>}
-        {member&&f.verification&&<Verification key={latest.id} report={latest}/>}
-        {f.timeline&&<details><summary>최근 제보 {mine.length}건</summary>
-          {mine.map(r=><div className="record" key={r.id}>
-            <div className="line"><b>{STATUS[r.status].label}</b><small>{r.floor} {r.facility} · {timeAgo(r.createdAt)}</small>{remove(r)}</div>
+        {latest.own&&!recent.length&&<div className="line">내 제보{remove(latest)}</div>}
+        {f.timeline&&recent.length>0&&<details open key={floor+":"+facility}>
+          <summary>최근 제보 {recent.length}건</summary>
+          {(showAll?recent:recent.slice(0,3)).map(r=><div className="record" key={r.id}>
+            <div className={styles.row}>
+              <div><b>{STATUS[r.status].label}</b> <small>{timeAgo(r.createdAt)}</small>
+                {(r.floor||r.facility)&&<div><small>{r.floor} {r.facility}</small></div>}
+              </div>
+              {f.verification&&<Verification report={r} enabled={canVote}/>}
+            </div>
+            {r.own&&<div className="line">내 제보{remove(r)}</div>}
             {r.note&&<p>{r.note}</p>}
-            {r.photo&&<a href={"/api/reports?photo="+r.id} target="_blank" rel="noreferrer">사진 보기 ↗</a>}
+            {r.photo&&(r.id===latest.id?<Image width={640} height={400} unoptimized className="evidence" alt="현장 사진" src={"/api/reports?photo="+r.id}/>:<a href={"/api/reports?photo="+r.id} target="_blank" rel="noreferrer">사진 보기 ↗</a>)}
           </div>)}
+          {recent.length>3&&<button className={styles.more} aria-expanded={showAll} onClick={()=>setShowAll(!showAll)}>
+            {showAll?"접기 ⌃":`나머지 ${recent.length-3}건 보기 ⌄`}
+          </button>}
+          {member&&recent.some(r=>!r.own&&!r.myVote)&&<small>{canVote?"제보마다 한 번만 평가할 수 있어요.":"제보할 수 있는 위치에서 평가할 수 있어요."}</small>}
         </details>}
       </>}
       {member && <div className="actions">
