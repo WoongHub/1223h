@@ -9,7 +9,7 @@ import type { Place, PlaceCategory } from "@/lib/types";
 import { ANSWER_REWARD,COINS_PER_REPORT } from "@/lib/coins";
 import { useReports } from "@/lib/useReports";
 import { updatePlace,withdraw } from "@/lib/reports";
-import { CAMPUS_CENTER, PLACE_RADIUS_M, distanceMeters, verifyPlaceLocation, type LatLng, type PositionReading } from "@/lib/geo";
+import { CAMPUS_CENTER, distanceMeters, type LatLng, type PositionReading } from "@/lib/geo";
 import { features as f } from "@/lib/features";
 import { briefing } from "@/lib/briefing";
 import { PlaceDetail } from "../report/PlaceDetail";
@@ -22,10 +22,10 @@ import { PreviewMap } from "./PreviewMap";
 import { useHeading } from "./useHeading";
 
 const key=process.env.NEXT_PUBLIC_KAKAO_MAP_KEY;
-/** 로그인했을 때 오른쪽 버튼 네 개가 차지하는 높이(px). 버튼이 숨은 화면에서 쓴다. */
-const TOOLS_HEIGHT=225;
+/** 창을 이 높이(px)까지 끌어내리면 닫는다. 내려간 창의 기본 높이보다 조금 높다. */
+const CLOSE_HEIGHT=225;
 const filters:("all"|PlaceCategory)[]=["all","campus","restaurant","cafe"];
-type Panel="home"|"search"|"select"|"detail"|"report"|"profile"|"brief"|"favorites"|"demand";
+type Panel="home"|"search"|"detail"|"report"|"profile"|"brief"|"favorites"|"demand";
 export function MapScreen({user}:{user:string|null}){
   const {reports,error,extra,access}=useReports();
   const member=access===null;
@@ -139,7 +139,7 @@ export function MapScreen({user}:{user:string|null}){
   // 장소를 눌러 목록 창을 최대로 올린 상태면 그 장소, 장소 없이 올린 상태(겹친 장소 목록, 내 정보)면 "group"
   const [raised,raise]=useState<Place|"group">();
   const {term,floor}=searchParts(query);
-  const searching=panel==="search"||panel==="select";
+  const searching=panel==="search";
   const sheet=panel==="detail"||panel==="report"||panel==="profile"||panel==="brief";
   const additions=new Map([...extra.places,...remote,...(place?[place]:[])].map(p=>[p.id,p]));
   const places=[...PLACES,...[...additions.values()].filter(p=>p.id.startsWith("kakao-"))];
@@ -153,21 +153,6 @@ export function MapScreen({user}:{user:string|null}){
     raise(undefined);
     resizeTray(undefined);
   }
-  function reportNearby(now:number){
-    const cached=lastFix.current;
-    if(!cached || now-cached.time>30000){
-      set("select");
-      if(navigator.geolocation)track(n=>n+1);
-      return;
-    }
-    const p=cached.point;
-    const nearest=places.filter(place=>verifyPlaceLocation(p,place).allowed)
-        .sort((a,b)=>distanceMeters(p,a)-distanceMeters(p,b));
-    if(nearest.length===1){open(nearest[0],true);return}
-    if(nearest.length>1){stopFollow();focusMap(p);setGroup(nearest);set("select");return}
-    set("select");
-    say(PLACE_RADIUS_M+"m 안에 확인된 장소가 없어요.");
-  }
   function resetMap(){
     home();
     resizeTray(undefined);
@@ -175,18 +160,16 @@ export function MapScreen({user}:{user:string|null}){
     setLimit(40);
     say("");
   }
-  // 어느 창이든 오른쪽 버튼 위에서 버튼 높이까지 끌어내리면 지도를 누른 것처럼 닫는다.
-  // 처음부터 버튼보다 낮던 창은 더 내려도 닫지 않아서, 즐겨찾기 지도 등을 넓게 볼 수 있다.
+  // 어느 창이든 높이 올라와 있다가 CLOSE_HEIGHT까지 끌어내리면 지도를 누른 것처럼 닫는다.
+  // 처음부터 낮던 창은 더 내려도 닫지 않아서, 즐겨찾기 지도 등을 넓게 볼 수 있다.
   function letGo(sheet:HTMLElement){
-    const top=document.querySelector(".mapTools")?.getBoundingClientRect().top;
-    const limit=top===undefined?TOOLS_HEIGHT:window.innerHeight-top;
-    if(pointer.current.height>limit && sheet.offsetHeight<=limit)resetMap();
+    if(pointer.current.height>CLOSE_HEIGHT && sheet.offsetHeight<=CLOSE_HEIGHT)resetMap();
   }
-  function open(p:Place,report=false){
+  function open(p:Place){
     follow(false);setGroup([]);choose(p);focusMap({...p});scopeTo({floor:p.id==="dongcheon-gwan-library"?floor:"",facility:""});
     raise(p);resizeTray(window.innerHeight*0.8);
-    remember(panel);set(report?"report":"detail");
-    if(member && f.demand && !report)void updatePlace("hit",p).catch(()=>{});
+    remember(panel);set("detail");
+    if(member && f.demand)void updatePlace("hit",p).catch(()=>{});
   }
   useEffect(()=>{
     if(!toast)return;
@@ -212,7 +195,7 @@ export function MapScreen({user}:{user:string|null}){
   // 다른 사람이 상황을 요청한 곳에 제보하면 받는 코인
   const reward=(id:string)=>(extra.requests[id]??0)>(extra.requested.includes(id)?1:0)?COINS_PER_REPORT+ANSWER_REWARD:undefined;
   const activeIds=new Set([...reports?.map(r=>r.placeId)??[],...Object.keys(extra.requests)]);
-  const origin=(panel==="select" && location) || view || CAMPUS_CENTER;
+  const origin=view || CAMPUS_CENTER;
   const distance=(p:Place)=>(p.lat-origin.lat)**2+0.63*(p.lng-origin.lng)**2;
   const inView=(p:Place)=>view ? p.lat>=view.south && p.lat<=view.north &&
     p.lng>=view.west && p.lng<=view.east : distance(p)<0.00002;
@@ -224,7 +207,7 @@ export function MapScreen({user}:{user:string|null}){
       (inView(p) && (onCampus(p) || (view?.level??3)<=3));
     if(!inFilter(p))return false;
     if(floor && p.category!=="campus")return false;
-    if(!term)return filter==="campus" || inView(p) || (panel==="select" && !!location && distanceMeters(location,p)<=30);
+    if(!term)return filter==="campus" || inView(p);
     return matches(p,term,f.aliases)||remote.some(r=>r.id===p.id);
   });
   if(searching)list.sort((a,b)=>distance(a)-distance(b));
@@ -236,13 +219,13 @@ export function MapScreen({user}:{user:string|null}){
     pins.push({place:p,report:rows[0],warning:f.conflicts&&conflict(rows),demand:panel==="demand"?extra.demand[p.id]:0,reward:reward(p.id),
       edge:view && p.lng<view.west+(view.east-view.west)*0.22?"left":view && p.lng>view.east-(view.east-view.west)*0.22?"right":"center",
       below:!!view && p.lat>view.north-(view.north-view.south)*0.30,
-      selected:p.id===place?.id,open:()=>open(p,panel==="select")});
+      selected:p.id===place?.id,open:()=>open(p)});
   }
   pins.sort((a,b)=>Number(!!b.report)-Number(!!a.report));
   const displayed=group.length?group:list;
   const visible=pins.filter(p=>p.report && STATUS[p.report.status].blocked);
   const ranked=briefing(reports??[]);
-  const title=group.length?"이 위치의 장소":panel==="select"?"제보할 장소 선택":panel==="favorites"?"즐겨찾기":panel==="demand"?"제보가 필요한 곳":panel==="search"?"장소 검색":"헛걸음하지 마세요";
+  const title=group.length?"이 위치의 장소":panel==="favorites"?"즐겨찾기":panel==="demand"?"제보가 필요한 곳":panel==="search"?"장소 검색":"헛걸음하지 마세요";
   // 첫 화면: 즐겨찾기를 못 가는 곳, 제보가 있는 곳, 나머지 순으로
   const latestOf=(p:Place)=>reports?.find(r=>r.placeId===p.id);
   const rank=(p:Place)=>{const r=latestOf(p);return !r?2:STATUS[r.status].blocked?0:1};
@@ -250,7 +233,7 @@ export function MapScreen({user}:{user:string|null}){
     .sort((a,b)=>rank(a)-rank(b)||(latestOf(b)?.createdAt??"").localeCompare(latestOf(a)?.createdAt??""));
   function row(p:Place){
     const latest=reports?.find(r=>r.placeId===p.id),info=latest&&STATUS[latest.status];
-    return <button key={p.id} className={styles.row} onClick={()=>open(p,panel==="select")}>
+    return <button key={p.id} className={styles.row} onClick={()=>open(p)}>
       <span><b>{p.name}</b><small>{CATEGORY_LABEL[p.category]}{latest?" · "+timeAgo(latest.confirmedAt??latest.createdAt):""}</small></span>
       {reward(p.id)&&<em className={styles.reward}>+{reward(p.id)}</em>}
       {panel==="demand"?<b>요청 {extra.requests[p.id]??0} · 수요 {extra.demand[p.id]}</b>:info?<span className={styles.badge} style={{background:info.bg,color:info.fg}}>{info.label}</span>:<Icon name="arrow"/>}
@@ -259,21 +242,21 @@ export function MapScreen({user}:{user:string|null}){
   const mine=reports?.filter(r=>r.own)??[];
   return <main className={styles.screen} data-dragging={dragging} style={{"--tray":trayHeight?trayHeight+"px":"19dvh"} as CSSProperties}>
     <div className={styles.mapArea}>
-      {key?<KakaoMap appKey={key} pins={pins} onPan={stopFollow} dismiss={group.length?resetMap:undefined} location={location} heading={heading} trayHeight={trayHeight} center={center} onView={setView} onGroup={rows=>{stopFollow();setLimit(40);setGroup(rows);raise("group");resizeTray(window.innerHeight*0.8);if(panel!=="select")set("search")}}/>:<PreviewMap pins={pins.slice(0,30)}/>}
+      {key?<KakaoMap appKey={key} pins={pins} onPan={stopFollow} dismiss={group.length?resetMap:undefined} location={location} heading={heading} trayHeight={trayHeight} center={center} onView={setView} onGroup={rows=>{stopFollow();setLimit(40);setGroup(rows);raise("group");resizeTray(window.innerHeight*0.8);set("search")}}/>:<PreviewMap pins={pins.slice(0,30)}/>}
     </div>
     <div className={styles.top}>
       <div className="searchBar">
         <Icon name="search"/>
-        <input aria-label="장소 검색" placeholder={panel==="select"?"제보할 장소 검색":"어디 가려고 해요?"} value={query}
-          onFocus={()=>{if(sheet)home();setGroup([]);if(trayHeight && trayHeight<120)resizeTray(undefined);if(panel!=="select")set("search")}}
+        <input aria-label="장소 검색" placeholder="어디 가려고 해요?" value={query}
+          onFocus={()=>{if(sheet)home();setGroup([]);if(trayHeight && trayHeight<120)resizeTray(undefined);set("search")}}
           onChange={e=>{setGroup([]);search(e.target.value);results([]);setLimit(40)}}
-          onKeyDown={e=>{if(e.key==="Enter"&&list.length)open(list[0],panel==="select")}}/>
+          onKeyDown={e=>{if(e.key==="Enter"&&list.length)open(list[0])}}/>
         {member && <><span className="divider" aria-hidden="true"/><CoinChip/></>}
         <button aria-label="내 정보" className="avatar" onClick={profile}><Icon name="user"/>{extra.notices.length>0&&<i/>}</button>
       </div>
       {!sheet&&<div className={styles.filters}>
         {filters.map(k=><button key={k} aria-pressed={filter===k} onClick={()=>{
-          setGroup([]);if(trayHeight && trayHeight<120)resizeTray(undefined);filterBy(k);results([]);setLimit(40);if(panel!=="select"&&panel!=="favorites")set(k==="all"&&!query?"home":"search");
+          setGroup([]);if(trayHeight && trayHeight<120)resizeTray(undefined);filterBy(k);results([]);setLimit(40);if(panel!=="favorites")set(k==="all"&&!query?"home":"search");
         }}>{k==="all"?"전체":CATEGORY_LABEL[k]}</button>)}
       </div>}
       {!sheet&&!user&&!(trayHeight && trayHeight>window.innerHeight*0.6)&&<Link className={styles.loginHint} href="/login">로그인하면 실시간 상태를 볼 수 있어요<Icon name="arrow"/></Link>}
@@ -282,7 +265,6 @@ export function MapScreen({user}:{user:string|null}){
       {member&&f.favorites&&<button aria-label="즐겨찾기 지도" aria-pressed={panel==="favorites"} onClick={()=>panel==="favorites"?home():(setGroup([]),set("favorites"))}><Icon name="star"/></button>}
       {member&&f.demand&&<button aria-label="제보 수요 지도" aria-pressed={panel==="demand"} onClick={()=>panel==="demand"?home():(setGroup([]),set("demand"))}><Icon name="request"/></button>}
       <button aria-label="내 위치" aria-pressed={following} onClick={e=>findMe(performance.timeOrigin+e.timeStamp)} disabled={locating} aria-busy={locating}><Icon name="target"/></button>
-      <button className="plus" style={{visibility:panel==="select"?"hidden":undefined}} onClick={e=>{if(trayHeight && trayHeight<120)resizeTray(undefined);reportNearby(performance.timeOrigin+e.timeStamp)}}><Icon name="add"/>제보</button>
     </div>}
     <div className={sheet?"sheetLayer":"trayLayer"}>
     {sheet&&<button className="shade" aria-label="지도로 돌아가기" onClick={resetMap}/>}
