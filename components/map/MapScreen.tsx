@@ -6,6 +6,7 @@ import {useCallback,useEffect,useRef,useState,type CSSProperties} from "react";
 import { PLACES, onCampus, matches, searchParts } from "@/lib/places";
 import { CATEGORY_LABEL, STATUS, conflict, timeAgo } from "@/lib/status";
 import type { Place, PlaceCategory } from "@/lib/types";
+import { ANSWER_REWARD,COINS_PER_REPORT } from "@/lib/coins";
 import { useReports } from "@/lib/useReports";
 import { updatePlace,withdraw } from "@/lib/reports";
 import { CAMPUS_CENTER, PLACE_RADIUS_M, distanceMeters, verifyPlaceLocation, type LatLng, type PositionReading } from "@/lib/geo";
@@ -207,7 +208,9 @@ export function MapScreen({user}:{user:string|null}){
     },350);
     return()=>{active=false;clearTimeout(timer)};
   },[term,filter,searching,floor]);
-  const activeIds=new Set(reports?.map(r=>r.placeId));
+  // 다른 사람이 상황을 요청한 곳에 제보하면 받는 코인
+  const reward=(id:string)=>(extra.requests[id]??0)>(extra.requested.includes(id)?1:0)?COINS_PER_REPORT+ANSWER_REWARD:undefined;
+  const activeIds=new Set([...reports?.map(r=>r.placeId)??[],...Object.keys(extra.requests)]);
   const origin=(panel==="select" && location) || view || CAMPUS_CENTER;
   const distance=(p:Place)=>(p.lat-origin.lat)**2+0.63*(p.lng-origin.lng)**2;
   const inView=(p:Place)=>view ? p.lat>=view.south && p.lat<=view.north &&
@@ -229,7 +232,7 @@ export function MapScreen({user}:{user:string|null}){
   for(const p of list){
     if(!inView(p)&&place?.id!==p.id&&(searching||!activeIds.has(p.id)))continue;
     const rows=reports?.filter(r=>r.placeId===p.id)??[];
-    pins.push({place:p,report:rows[0],warning:f.conflicts&&conflict(rows),demand:panel==="demand"?extra.demand[p.id]:0,
+    pins.push({place:p,report:rows[0],warning:f.conflicts&&conflict(rows),demand:panel==="demand"?extra.demand[p.id]:0,reward:reward(p.id),
       edge:view && p.lng<view.west+(view.east-view.west)*0.22?"left":view && p.lng>view.east-(view.east-view.west)*0.22?"right":"center",
       below:!!view && p.lat>view.north-(view.north-view.south)*0.30,
       selected:p.id===place?.id,open:()=>open(p,panel==="select")});
@@ -243,6 +246,7 @@ export function MapScreen({user}:{user:string|null}){
     const latest=reports?.find(r=>r.placeId===p.id),info=latest&&STATUS[latest.status];
     return <button key={p.id} className={styles.row} onClick={()=>open(p,panel==="select")}>
       <span><b>{p.name}</b><small>{CATEGORY_LABEL[p.category]}{latest?" · "+timeAgo(latest.confirmedAt??latest.createdAt):""}</small></span>
+      {reward(p.id)&&<em className={styles.reward}>+{reward(p.id)}</em>}
       {panel==="demand"?<b>요청 {extra.requests[p.id]??0} · 수요 {extra.demand[p.id]}</b>:info?<span className={styles.badge} style={{background:info.bg,color:info.fg}}>{info.label}</span>:<Icon name="arrow"/>}
     </button>
   }

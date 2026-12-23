@@ -6,7 +6,8 @@ import { CATEGORY_LABEL, STATUS, timeAgo, conflict } from "@/lib/status";
 import type { Place } from "@/lib/types";
 import { features as f } from "@/lib/features";
 import { useReports } from "@/lib/useReports";
-import { withdraw,updatePlace,type VerifiedReport } from "@/lib/reports";
+import { withdraw,updatePlace,LimitError,type VerifiedReport } from "@/lib/reports";
+import { ANSWER_REWARD,COINS_PER_REPORT,REQUEST_COST,REQUEST_MINUTES } from "@/lib/coins";
 import { Icon } from "../map/Icon";
 import { PushStatus, usePush } from "../push/PushStatus";
 import { Verification } from "./Verification";
@@ -29,9 +30,10 @@ export function PlaceDetail({ place,initialFloor="",close,compose }:Props) {
   const latest=mine[0];
   const info=latest && STATUS[latest.status];
   const fav=extra.favorites.includes(place.id),watch=extra.watch.includes(place.id),asked=extra.requested.includes(place.id);
+  const waiting=(extra.requests[place.id]??0)-(asked?1:0); // 나 말고 답을 기다리는 사람
   async function run(fn:Promise<void>){
     setIssue("");
-    try{await fn;setConfirm("");}catch{setIssue("처리하지 못했어요. 다시 시도해 주세요.");}
+    try{await fn;setConfirm("");}catch(e){setIssue(e instanceof LimitError?e.message:"처리하지 못했어요. 다시 시도해 주세요.");}
   }
   const remove=(r:VerifiedReport)=> f.withdraw && r.own && (confirm===r.id?
     <span><button onClick={()=>run(withdraw(r.id))}>철회 확인</button> <button onClick={()=>setConfirm("")}>취소</button></span>:
@@ -68,11 +70,12 @@ export function PlaceDetail({ place,initialFloor="",close,compose }:Props) {
         </details>}
       </>}
       {member && <div className="actions">
-        {f.requests&&<button aria-pressed={asked} onClick={()=>run(updatePlace("request",place,!asked))}>{asked?"요청 취소":"상황 요청"} {extra.requests[place.id]||""}</button>}
+        {f.requests&&<button aria-pressed={asked} onClick={()=>{if(!asked&&push.state!=="on")push.turnOn();run(updatePlace("request",place,!asked))}}>{asked?"요청 취소":`상황 요청 · ${REQUEST_COST}코인`}</button>}
         {f.watch&&<button aria-pressed={watch} onClick={()=>{if(!watch&&push.state!=="on")push.turnOn();run(updatePlace("watch",place,!watch))}}><Icon name="bell"/>{watch?"알림 켜짐":"헛걸음 방지"}</button>}
       </div>}
-      {watch&&<PushStatus {...push}/>}
-      {asked&&<small>답이 올라오면 사이트를 열어 둔 동안 알려드려요.</small>}
+      {asked&&<small>{REQUEST_MINUTES}분 안에 답이 없거나 취소하면 {REQUEST_COST}코인을 돌려드려요.</small>}
+      {(watch||asked)&&<PushStatus {...push}/>}
+      {waiting>0&&<p className={styles.wanted}>{waiting}명이 지금 상황을 궁금해해요. 제보하면 <b>+{COINS_PER_REPORT+ANSWER_REWARD}코인</b></p>}
     </>}
     {compose?<button className="primary" onClick={()=>compose(floor,facility)}>지금 상태 제보하기</button>:
       <Link href={`/report/${place.id}`} className="primary">지금 상태 제보하기</Link>}

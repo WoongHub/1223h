@@ -7,11 +7,11 @@ const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim();
 const privateKey = process.env.VAPID_PRIVATE_KEY?.trim();
 const HALF_HOUR = 30 * 60;
 
-/** 이 장소의 헛걸음 방지를 켠 사람들의 폰으로 알림을 보낸다. 실패해도 제보에는 영향을 주지 않는다. */
-export async function notifyWatchers(place: Place, text: string, reporterId?: string): Promise<void> {
+/** 이 장소의 헛걸음 방지를 켠 사람들과 상황을 요청한 사람들(requesters)의 폰으로 알림을 보낸다. 실패해도 제보에는 영향을 주지 않는다. */
+export async function notifyWatchers(place: Place, text: string, reporterId?: string, requesters: string[] = []): Promise<void> {
   if (!publicKey || !privateKey) return;
   try {
-    const devices = await listDevicesFor(place.id, reporterId);
+    const devices = await listDevicesFor(place.id, reporterId, requesters);
     const payload = JSON.stringify({
       title: place.name,
       body: text,

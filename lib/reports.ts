@@ -78,6 +78,7 @@ export type Extra = {
 export async function updatePlace(action:"watch"|"request"|"favorite"|"hit"|"clear",place?:Place,enabled=true){
   const res=await fetch("/api/reports",{method:"PUT",headers:{"Content-Type":"application/json"},
     body:JSON.stringify({action,placeId:place?.id,place,enabled})});
+  if(res.status===402)throw new LimitError((await res.json()).message);
   if(!res.ok)throw new Error("로그인 상태를 확인해 주세요.");
   listeners.forEach(fn=>fn());
 }

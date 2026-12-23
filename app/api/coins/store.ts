@@ -1,14 +1,25 @@
 import { randomUUID } from "node:crypto";
-import { COINS_PER_REPORT, COIN_COOLDOWN_MINUTES, type CoinAccount, type CoinEntry, type CoinResult } from "@/lib/coins";
+import {
+  COINS_PER_REPORT, COIN_COOLDOWN_MINUTES, WELCOME_COINS,
+  type CoinAccount, type CoinEntry, type CoinReason, type CoinResult,
+} from "@/lib/coins";
+import { STATUS } from "@/lib/status";
 import type { ReportStatus } from "@/lib/types";
-import { hasDb, select } from "../db";
+import { hasDb, rpc, select } from "../db";
 
-type CoinRow = { id: string; place_id: string; status: ReportStatus; amount: number; created_at: string };
+type CoinRow = { id: string; place_id: string; status: CoinReason; amount: number; created_at: string };
 
 const sum = (entries: CoinEntry[]) => entries.reduce((total, entry) => total + entry.amount, 0);
 
+/** 첫 로그인 선물을 주고 밀린 환불을 처리한다. */
+export async function openAccount(userId: string): Promise<void> {
+  if (hasDb) await rpc("open_account", { p_user_id: userId, p_welcome: WELCOME_COINS });
+  else if (!accounts.get(userId)?.some((entry) => entry.status === "welcome")) addEntryInMemory(userId, "", "welcome", WELCOME_COINS);
+}
+
 /** 내 코인과 내역(최신순) */
 export async function getAccount(userId: string): Promise<CoinAccount> {
+  await openAccount(userId).catch((error) => console.error("코인 계정 준비 실패", error)); // 03_requests.sql 실행 전에도 내역은 보여준다.
   if (!hasDb) {
     const entries = accounts.get(userId) ?? [];
     return { balance: sum(entries), entries: [...entries].reverse() };
@@ -36,7 +47,7 @@ const accounts = (shared.campusCoins ??= new Map<string, CoinEntry[]>());
 export function awardCoinsInMemory(userId: string, placeId: string, status: ReportStatus): CoinResult {
   const entries = accounts.get(userId) ?? [];
   const since = new Date(Date.now() - COIN_COOLDOWN_MINUTES * 60_000).toISOString();
-  if (entries.some((entry) => entry.placeId === placeId && entry.createdAt > since)) {
+  if (entries.some((entry) => entry.status in STATUS && entry.placeId === placeId && entry.createdAt > since)) {
     return { earned: 0, balance: sum(entries) };
   }
   const next = [
@@ -46,3 +57,10 @@ export function awardCoinsInMemory(userId: string, placeId: string, status: Repo
   accounts.set(userId, next);
   return { earned: COINS_PER_REPORT, balance: sum(next) };
 }
+
+export function addEntryInMemory(userId: string, placeId: string, status: CoinReason, amount: number): void {
+  const entry = { id: randomUUID(), placeId, status, amount, createdAt: new Date().toISOString() };
+  accounts.set(userId, [...(accounts.get(userId) ?? []), entry]);
+}
+
+export const balanceInMemory = (userId: string) => sum(accounts.get(userId) ?? []);

@@ -24,3 +24,5 @@
 .votes b { margin-left:4px; color:var(--accent); }
 .votes button:disabled { cursor:default; color:var(--muted); }
 .votes button[aria-pressed="true"] { color:var(--accent); border-color:var(--accent); background:#eff5ff; }
+
+.wanted{padding:11px 14px;border-radius:12px;background:#fff6d6;color:#6b4100;font-size:14px}

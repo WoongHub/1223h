@@ -38,15 +38,15 @@ export async function removeDevice(endpoint: string): Promise<void> {
   else memory.devices.delete(endpoint);
 }
 
-/** 이 장소의 알림을 받을 기기들. 제보한 본인은 뺀다. */
-export async function listDevicesFor(placeId: string, exceptUserId?: string): Promise<Device[]> {
+/** 이 장소의 알림을 켰거나 상황을 요청한(requesters) 사람들의 기기. 제보한 본인은 뺀다. */
+export async function listDevicesFor(placeId: string, exceptUserId?: string, requesters: string[] = []): Promise<Device[]> {
   if (!hasDb) {
     return [...memory.devices.values()].filter(
-      (device) => device.userId !== exceptUserId && memory.watches.get(device.userId)?.has(placeId),
+      (device) => device.userId !== exceptUserId && (memory.watches.get(device.userId)?.has(placeId) || requesters.includes(device.userId)),
     );
   }
   const watchers = await select<{ user_id: string }>("watches", { select: "user_id", place_id: `eq.${placeId}` });
-  const userIds = watchers.map((row) => row.user_id).filter((id) => id !== exceptUserId);
+  const userIds = [...new Set([...watchers.map((row) => row.user_id), ...requesters])].filter((id) => id !== exceptUserId);
   if (userIds.length === 0) return [];
   const rows = await select<DeviceRow>("push_devices", {
     select: "endpoint,user_id,p256dh,auth",

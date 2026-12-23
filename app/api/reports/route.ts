@@ -1,5 +1,6 @@
 import { awardCoinsInMemory } from "../coins/store";
 import { hasDb, select, updateExpiry } from "../db";
+import { answerRequests, cancelRequest, createRequest, getBoard } from "../requests/store";
 import { getGuestState, GUEST_DAILY_LIMIT, listReports, saveReport } from "./store";
 import { randomUUID } from "node:crypto";
 import { after, NextRequest, NextResponse } from "next/server";
@@ -7,6 +8,7 @@ import { verifyPlaceLocation, type PositionReading } from "@/lib/geo";
 import { currentUserId } from "../auth/session";
 import { notifyWatchers } from "../push/send";
 import { listWatches, setWatch } from "../push/store";
+import { REQUEST_COST, type CoinResult } from "@/lib/coins";
 import { features } from "@/lib/features";
 import { getPlace, validNearby } from "@/lib/places";
 import { STATUS, expiry, periods } from "@/lib/status";
@@ -26,7 +28,7 @@ function account(id:string) {
 function initial() {
   return { day: day(), counts: new Map<string, number>(), issues: new Map<string, number>(), reports: [] as Entry[],
     accounts:new Map<string,Account>(), photos:new Map<string,string>(), places:new Map<string,Place>(),
-    requests:new Map<string,Map<string,number>>(), hits:new Map<string,Map<string,number>>() };
+    hits:new Map<string,Map<string,number>>() };
 }
 type Verification = {
   author?: string;
@@ -52,11 +54,9 @@ function store() {
     db.issues.clear();
   }
   const time = Date.now();
-  for (const table of [db.requests, db.hits]) {
-    for (const [place, people] of table) {
-      for (const [id, until] of people) if (until <= time) people.delete(id);
-      if (!people.size) table.delete(place);
-    }
+  for (const [place, people] of db.hits) {
+    for (const [id, until] of people) if (until <= time) people.delete(id);
+    if (!people.size) db.hits.delete(place);
   }
   for (const [guest, places] of views) {
     for (const [place, until] of places) if (until <= time) places.delete(place);
@@ -100,22 +100,22 @@ export async function GET(req: NextRequest) {
     }});
   }
   const me = member ? account(member) : null;
-  if (member && me) me.watch = new Set(await listWatches(member).catch(() => me.watch)); // 알림 표를 못 읽어도 지도는 보여준다.
+  // 알림이나 요청 표를 못 읽어도 지도는 보여준다.
+  const [watch, board] = member
+    ? await Promise.all([listWatches(member).catch(() => null), getBoard(member).catch(() => null)])
+    : [null, null];
+  if (me && watch) me.watch = new Set(watch);
+  const requests = board?.counts ?? {}, requested = board?.mine ?? [];
   const demand: Record<string,number> = {};
-  const requested:string[] = [];
   if (member) {
     for(const [place,people] of db.hits) {
       if(!db.reports.some(r=>r.placeId===place)) demand[place]=people.size;
     }
-    for(const [place,people] of db.requests) {
-      demand[place]=(demand[place]??0)+people.size*3;
-      if(people.has(member)) requested.push(place);
-    }
+    for(const [place,count] of Object.entries(requests)) demand[place]=(demand[place]??0)+count*3;
   }
   return NextResponse.json({
     extra:{places:[...db.places.values()], favorites:[...me?.favorites??[]],watch:[...me?.watch??[]],
-      notices:me?.notices??[],demand,requested,
-      requests:member ? Object.fromEntries([...db.requests].map(([id,set])=>[id,set.size])) : {}},
+      notices:me?.notices??[],demand,requested,requests},
     access: member ? null : Object.fromEntries(allowed ?? []),
     reports: visible.map(r => {
       const check = checkFor(r.id);
@@ -150,13 +150,13 @@ function nearby(pos:PositionReading,place:Place) {
     && Math.abs(pos.lat)<=90 && Math.abs(pos.lng)<=180 && verifyPlaceLocation(pos,place).allowed;
 }
 
-function announce(place:Place, text:string, author?:string, answered=false) {
+function announce(place:Place, text:string, author?:string, requesters:string[]=[]) {
+  requesters.forEach(account);
   for (const [id, me] of dbState.accounts) {
-    if (id===author || !(me.watch.has(place.id) || (answered && dbState.requests.get(place.id)?.has(id)))) continue;
+    if (id===author || !(me.watch.has(place.id) || requesters.includes(id))) continue;
     me.notices.unshift({id:randomUUID(),placeId:place.id,text:place.name+" · "+text});
     me.notices.splice(20);
   }
-  if(answered) dbState.requests.delete(place.id);
 }
 
 export async function PUT(req:NextRequest) {
@@ -174,11 +174,14 @@ export async function PUT(req:NextRequest) {
     const set=data.action==="watch"?me.watch:me.favorites;
     if(data.enabled) set.add(place.id); else set.delete(place.id);
     if(data.action==="watch") await setWatch(member,place.id,!!data.enabled);
+  } else if(data.action==="request") {
+    if(!data.enabled) await cancelRequest(member,place.id);
+    else if(!(await createRequest(member,place.id)))
+      return NextResponse.json({message:REQUEST_COST+"코인이 있어야 요청할 수 있어요. 제보하면 코인을 받아요."},{status:402});
   } else {
-    const table=data.action==="request"?db.requests:db.hits;
-    const set=table.get(place.id)??new Map<string,number>();
-    if(data.enabled) set.set(member,Date.now()+30*60000); else set.delete(member);
-    table.set(place.id,set);
+    const set=db.hits.get(place.id)??new Map<string,number>();
+    set.set(member,Date.now()+30*60000);
+    db.hits.set(place.id,set);
   }
   return NextResponse.json({ok:true});
 }
@@ -249,7 +252,7 @@ export async function POST(req: NextRequest) {
   const now = new Date();
   const expiresAt = expiry(input.status,now,minutes).toISOString();
   let id = randomUUID() as string;
-  let coins = null;
+  let coins: CoinResult | null = null;
   if (hasDb) {
     const reporter = member ? {userId: member} : {guestId: author!};
     const result = await saveReport(place.id, input.status, reporter, expiresAt);
@@ -264,6 +267,12 @@ export async function POST(req: NextRequest) {
   } else if (member) {
     coins = awardCoinsInMemory(member, place.id, input.status);
   }
+  // 요청 처리에 실패해도 제보는 그대로 올린다. 요청은 남아 있다가 시간이 지나면 환불된다.
+  const {requesters,bonus} = await answerRequests(place.id, member).catch((error) => {
+    console.error("상황 요청 처리 실패", error);
+    return {requesters:[] as string[], bonus:0};
+  });
+  if (coins && bonus) coins = {...coins, bonus, balance:coins.balance+bonus};
   const response = NextResponse.json({ok:true, coins}, {status:201});
   if (newGuest) response.cookies.set(cookie, author!, {
     httpOnly:true, sameSite:"lax", secure:req.nextUrl.protocol === "https:", path:"/", maxAge:86400,
@@ -274,8 +283,8 @@ export async function POST(req: NextRequest) {
   db.reports.unshift({id, floor, facility, note, minutes, nickname: "익명", placeId:input.placeId, status:input.status,
     createdAt:now.toISOString(), expiresAt});
   const text=STATUS[input.status as ReportStatus].label;
-  announce(place,text,member??undefined,true);
-  after(()=>notifyWatchers(place,[floor,facility,text].filter(Boolean).join(" ")+(note?" · "+note:""),member??undefined));
+  announce(place,text,member??undefined,requesters);
+  after(()=>notifyWatchers(place,[floor,facility,text].filter(Boolean).join(" ")+(note?" · "+note:""),member??undefined,requesters));
   return response;
 }
 
@@ -308,7 +317,6 @@ export async function PATCH(req: NextRequest) {
     check.confirmedAt = now.toISOString();
     report.expiresAt = expiry(report.status, now,report.minutes).toISOString();
     if (hasDb) await updateExpiry(report.id, report.expiresAt);
-    if(db.requests.has(place.id)) announce(place, "현장에서 확인했어요",member,true);
   }
   return NextResponse.json({ok:true});
 }

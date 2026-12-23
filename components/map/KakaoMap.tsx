@@ -214,6 +214,7 @@ function clusterPins(pins:PinData[],level:number,onGroup:(rows:Place[])=>void){
       distanceMeters(g.place,pin.place)< PIN_GAP * 2**(level-3));
     if(!near){grouped.push({...pin});continue;}
     near.group=(near.group??0)+1;
+    near.reward??=pin.reward;
     const rows=stacks.get(near)??[near.place];
     rows.push(pin.place);
     stacks.set(near,rows);
@@ -233,7 +234,7 @@ function withBubbles(pins:PinData[]):PinData[]{
   const placed:Box[]=[];
   const hit=(a:Box,b:Box)=>a.left<b.right&&b.left<a.right&&a.top<b.bottom&&b.top<a.bottom;
   const result=[...pins];
-  const weight=(p:PinData)=>p.selected?2:p.report||p.demand?1:0;
+  const weight=(p:PinData)=>p.selected?2:p.report||p.demand||p.reward?1:0;
   const order=pins.map((_,i)=>i).sort((a,b)=>weight(pins[b])-weight(pins[a]));
   for(const i of order){
     const pin=pins[i],{x,y}=at[i];
