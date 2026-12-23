@@ -3,35 +3,14 @@ import { hasDb, select, updateExpiry } from "../db";
 import { getGuestState, GUEST_DAILY_LIMIT, listReports, saveReport } from "./store";
 import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { DEMO_MODE, verifyPlaceLocation, type PositionReading } from "@/lib/geo";
+import { verifyPlaceLocation, type PositionReading } from "@/lib/geo";
 import { currentUserId } from "../auth/session";
 import { features } from "@/lib/features";
 import { getPlace, validNearby } from "@/lib/places";
-import { getExpiresAt, STATUS, expiry, periods } from "@/lib/status";
+import { STATUS, expiry, periods } from "@/lib/status";
 import type { Place, Report, ReportStatus } from "@/lib/types";
 
-function sample(id: string, placeId: string, status: ReportStatus, minutesAgo: number): Report {
-  const createdAt = new Date(Date.now() - minutesAgo * 60_000);
-  return {
-    id,
-    placeId,
-    status,
-    nickname: "익명",
-    createdAt: createdAt.toISOString(),
-    expiresAt: getExpiresAt(status, createdAt).toISOString(),
-  };
-}
-
-const samples: Report[] = [
-  sample("s1", "cu-student", "sold_out", 12),
-  sample("s2", "cu-student", "sold_out", 18),
-  sample("s3", "emart-yulgok", "unavailable", 35),
-  sample("s4", "cu-ai", "crowd_high", 5),
-  sample("s5", "dongcheon-gwan-library", "crowd_low", 9),
-  sample("s6", "emart-gwang", "crowd_mid", 14),
-];
-
-// 단일 서버 시연용. 날짜별 한도만 자정에 초기화하고 유효한 제보는 유지한다.
+// 단일 서버용. 날짜별 한도만 자정에 초기화하고 유효한 제보는 유지한다.
 const limit = GUEST_DAILY_LIMIT;
 const cookie = "campus_guest";
 const day = () => Math.floor((Date.now() + 9 * 3600000) / 86400000);
@@ -43,7 +22,7 @@ function account(id:string) {
   return current;
 }
 function initial() {
-  return { day: day(), counts: new Map<string, number>(), issues: new Map<string, number>(), reports: (DEMO_MODE && !hasDb ? [...samples] : []) as Entry[],
+  return { day: day(), counts: new Map<string, number>(), issues: new Map<string, number>(), reports: [] as Entry[],
     accounts:new Map<string,Account>(), photos:new Map<string,string>(), places:new Map<string,Place>(),
     requests:new Map<string,Map<string,number>>(), hits:new Map<string,Map<string,number>>() };
 }
@@ -164,8 +143,8 @@ function placeFor(id:string, external?:Place): Place|undefined {
 }
 
 function nearby(pos:PositionReading,place:Place) {
-  return DEMO_MODE || (pos && Number.isFinite(pos.lat) && Number.isFinite(pos.lng)
-    && Math.abs(pos.lat)<=90 && Math.abs(pos.lng)<=180 && verifyPlaceLocation(pos,place).allowed);
+  return pos && Number.isFinite(pos.lat) && Number.isFinite(pos.lng)
+    && Math.abs(pos.lat)<=90 && Math.abs(pos.lng)<=180 && verifyPlaceLocation(pos,place).allowed;
 }
 
 function announce(place:Place, text:string, author?:string, answered=false) {

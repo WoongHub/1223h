@@ -5,7 +5,6 @@ import type { CoinResult } from "@/lib/coins";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
-  DEMO_MODE,
   MAX_GPS_ACCURACY_M,
   PLACE_RADIUS_M,
   getMyPosition,
@@ -25,7 +24,7 @@ const CROWD: ReportStatus[] = ["crowd_low", "crowd_mid", "crowd_high"];
 type Location = "checking" | "near" | "far" | "inaccurate" | "denied";
 const LOCATION_TEXT: Record<Location, string> = {
   checking: "내 위치를 확인하는 중이에요",
-  near: DEMO_MODE ? "시연 모드라 어디서든 제보할 수 있어요" : "장소 근처에 있어서 제보할 수 있어요",
+  near: "장소 근처에 있어서 제보할 수 있어요",
   far: `장소 ${PLACE_RADIUS_M}m 이내에 있을 때만 제보할 수 있어요`,
   inaccurate: `GPS 정확도가 ${MAX_GPS_ACCURACY_M}m 이내일 때만 제보할 수 있어요`,
   denied: "위치를 확인할 수 없어요. 위치 권한을 허용하고 새로고침해 주세요",
@@ -40,7 +39,7 @@ export function ReportForm({ place, close, saved, initialFloor="", initialFacili
   const [processing,setProcessing]=useState(false);
   const [minutes,setMinutes]=useState(0);
   const [status, setStatus] = useState<ReportStatus | null>(null);
-  const [location, setLocation] = useState<Location>(DEMO_MODE ? "near" : "checking");
+  const [location, setLocation] = useState<Location>("checking");
   const [position, setPosition] = useState<PositionReading | null>(null);
   const [remaining, setRemaining] = useState<number | null>(null);
   const [limited, setLimited] = useState("");
@@ -54,17 +53,15 @@ export function ReportForm({ place, close, saved, initialFloor="", initialFacili
     refresh();
     window.addEventListener("focus", refresh);
     const timer = setInterval(refresh, 30000);
-    if (!DEMO_MODE) {
-      getMyPosition().then(
-        (me) => {
-          if (!alive) return;
-          const result = verifyPlaceLocation(me, place);
-          setPosition(result.allowed ? me : null);
-          setLocation(result.allowed ? "near" : result.accurate ? "far" : "inaccurate");
-        },
-        () => alive && setLocation("denied"),
-      );
-    }
+    getMyPosition().then(
+      (me) => {
+        if (!alive) return;
+        const result = verifyPlaceLocation(me, place);
+        setPosition(result.allowed ? me : null);
+        setLocation(result.allowed ? "near" : result.accurate ? "far" : "inaccurate");
+      },
+      () => alive && setLocation("denied"),
+    );
     return () => {
       clearInterval(timer);
       window.removeEventListener("focus", refresh);

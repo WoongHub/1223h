@@ -7,7 +7,7 @@ import { CATEGORY_LABEL, STATUS, conflict, timeAgo } from "@/lib/status";
 import type { Place, PlaceCategory } from "@/lib/types";
 import { useReports } from "@/lib/useReports";
 import { updatePlace,withdraw } from "@/lib/reports";
-import { CAMPUS_CENTER, DEMO_MODE,getMyPosition,type LatLng } from "@/lib/geo";
+import { CAMPUS_CENTER,getMyPosition,type LatLng } from "@/lib/geo";
 import { features as f } from "@/lib/features";
 import { briefing } from "@/lib/briefing";
 import { PlaceDetail } from "../report/PlaceDetail";
@@ -129,7 +129,7 @@ export function MapScreen({user}:{user:string|null}){
     {!sheet&&<div className="mapTools">
       {member&&f.favorites&&<button aria-label="즐겨찾기 지도" aria-pressed={panel==="favorites"} onClick={()=>panel==="favorites"?home():(setGroup([]),set("favorites"))}><Icon name="star"/></button>}
       {member&&f.demand&&<button aria-label="제보 수요 지도" aria-pressed={panel==="demand"} onClick={()=>panel==="demand"?home():(setGroup([]),set("demand"))}><Icon name="request"/></button>}
-      <button aria-label="내 위치" onClick={()=>getMyPosition().then(p=>{focusMap({...p});say(DEMO_MODE?"시연 위치 · 세종대학교":"내 위치로 이동했어요")},()=>say("위치 권한을 확인해 주세요."))}><Icon name="target"/></button>
+      <button aria-label="내 위치" onClick={()=>getMyPosition().then(p=>{focusMap({...p});say("내 위치로 이동했어요")},()=>say("위치 권한을 확인해 주세요."))}><Icon name="target"/></button>
       {panel==="home"&&<button className="plus" onClick={()=>set("select")}><Icon name="add"/>제보</button>}
     </div>}
     {!sheet&&member&&extra.notices[0]&&<button className="notice" onClick={()=>set("profile")}><Icon name="bell"/>{extra.notices[0].text}</button>}

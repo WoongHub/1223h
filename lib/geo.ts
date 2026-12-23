@@ -6,7 +6,6 @@ export const CAMPUS_RADIUS_M = 500;
 export const REPORT_RADIUS_M = 150;
 export const PLACE_RADIUS_M = 30;
 export const MAX_GPS_ACCURACY_M = 50;
-export const DEMO_MODE = process.env.NEXT_PUBLIC_DEMO_MODE === "true";
 
 export function distanceMeters(a: LatLng, b: LatLng): number {
   const rad = Math.PI / 180;
@@ -18,11 +17,8 @@ export function distanceMeters(a: LatLng, b: LatLng): number {
   return 2 * 6_371_000 * Math.asin(Math.sqrt(h));
 }
 
-/** 현재 위치. 시연 모드면 학교 위치를 돌려준다. */
+/** 현재 위치를 가져온다. */
 export function getMyPosition(): Promise<PositionReading> {
-  if (DEMO_MODE) {
-    return Promise.resolve({ ...CAMPUS_CENTER, accuracyMeters: 0 });
-  }
   return new Promise((resolve, reject) => {
     if (!navigator.geolocation) {
       reject(new Error("이 브라우저는 위치를 지원하지 않아요"));

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { verifyReport, type VerifiedReport, type Vote } from "@/lib/reports";
-import { DEMO_MODE, PLACE_RADIUS_M } from "@/lib/geo";
+import { PLACE_RADIUS_M } from "@/lib/geo";
 import styles from "./report.module.css";
 
 export function Verification({ report }: { report: VerifiedReport }) {
@@ -24,8 +24,7 @@ export function Verification({ report }: { report: VerifiedReport }) {
     : report.myVote === "agree" ? "현장 확인을 반영했어요."
     : report.myVote === "disagree" ? "달라요를 반영했어요. 아래에서 현재 상태를 제보할 수 있어요."
     : busy ? "확인하고 있어요…"
-    : error || (DEMO_MODE ? "시연 모드 · 위치 제한 없이 한 번만 참여할 수 있어요."
-      : `장소에서 ${PLACE_RADIUS_M}m 이내일 때 한 번만 참여할 수 있어요.`);
+    : error || `장소에서 ${PLACE_RADIUS_M}m 이내일 때 한 번만 참여할 수 있어요.`;
 
   return (
     <section>
