@@ -1,4 +1,5 @@
 import type { Report, ReportStatus } from "./types";
+import type { PositionReading } from "./geo";
 
 const listeners = new Set<() => void>();
 
@@ -21,6 +22,7 @@ export class LimitError extends Error {}
 export async function addReport(input: {
   placeId: string;
   status: ReportStatus;
+  location?: PositionReading;
 }) {
   const response = await fetch("/api/reports", {
     method: "POST",

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { currentUser } from "../auth/session";
+import { DEMO_MODE, verifyPlaceLocation } from "@/lib/geo";
 import { getPlace } from "@/lib/places";
 import { getExpiresAt, STATUS } from "@/lib/status";
 import type { Report, ReportStatus } from "@/lib/types";
@@ -72,9 +73,17 @@ export async function POST(req: NextRequest) {
       || req.headers.get("content-type")?.split(";")[0] !== "application/json")
     return new Response(null, {status:403});
   const input = await req.json().catch(() => null);
-  if (!getPlace(input?.placeId) ||
+  const place = getPlace(input?.placeId);
+  if (!place ||
       typeof input.status !== "string" || !Object.hasOwn(STATUS, input.status))
     return new Response(null, {status:400});
+  const location = input.location;
+  const validLocation = location &&
+    typeof location.lat === "number" && Number.isFinite(location.lat) &&
+    typeof location.lng === "number" && Number.isFinite(location.lng) &&
+    typeof location.accuracyMeters === "number" && Number.isFinite(location.accuracyMeters);
+  if (!DEMO_MODE && (!validLocation || !verifyPlaceLocation(location, place).allowed))
+    return new Response(null, {status:403});
 
   const member = await currentUser();
   const db = store();
