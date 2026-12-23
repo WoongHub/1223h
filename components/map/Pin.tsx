@@ -1,20 +1,20 @@
-import Link from "next/link";
-import { STATUS } from "@/lib/status";
+import { STATUS, timeAgo } from "@/lib/status";
 import type { Place, Report } from "@/lib/types";
 import styles from "./map.module.css";
 
-export type PinData = { place: Place; report?: Report; locked?: boolean };
+export type PinData = { place:Place; report?:Report & {confirmedAt?:string}; showAge?:boolean; locked?:boolean; warning?:boolean;
+  demand?:number; group?:number; selected?:boolean; open:()=>void };
 
-export function Pin({ place, report, locked }: PinData) {
-  const info = report && STATUS[report.status];
-  return (
-    <Link
-      href={`/place/${place.id}`}
-      className={styles.pin}
-      style={{ background: info?.bg ?? "#FFFFFF", color: info?.fg ?? "#14202B" }}
-    >
-      <span>{place.name}</span>
-      {!locked && <strong>{info?.label ?? "제보 없음"}</strong>}
-    </Link>
-  );
+export function Pin({place,report,showAge,warning,demand,group,selected,open}:PinData){
+  const info=report && STATUS[report.status];
+  return <button type="button" className={styles.pin} data-selected={selected} onClick={open}
+    style={{background:info?.bg,color:info?.fg}}>
+    <span>{warning ? "⚠ " : ""}{place.name}{group ? " +"+group : ""}</span>
+    {demand ? <strong>수요 {demand}</strong> : info && <strong>
+      {info.label}
+      {showAge && report && <time dateTime={report.confirmedAt ?? report.createdAt}>
+        {timeAgo(report.confirmedAt ?? report.createdAt)}
+      </time>}
+    </strong>}
+  </button>;
 }

@@ -1,5 +1,7 @@
 "use client";
 
+import { ReportDone } from "@/components/coin/ReportDone";
+import type { CoinResult } from "@/lib/coins";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
@@ -10,10 +12,10 @@ import {
   verifyPlaceLocation,
   type PositionReading,
 } from "@/lib/geo";
-import { ReportDone } from "@/components/coin/ReportDone";
-import type { CoinResult } from "@/lib/coins";
 import { addReport, getRemaining, LimitError } from "@/lib/reports";
-import { STATUS } from "@/lib/status";
+import { features } from "@/lib/features";
+import { Photo } from "./Photo";
+import { STATUS, periods } from "@/lib/status";
 import type { Place, ReportStatus } from "@/lib/types";
 import styles from "./report.module.css";
 
@@ -24,18 +26,24 @@ type Location = "checking" | "near" | "far" | "inaccurate" | "denied";
 const LOCATION_TEXT: Record<Location, string> = {
   checking: "내 위치를 확인하는 중이에요",
   near: DEMO_MODE ? "시연 모드라 어디서든 제보할 수 있어요" : "장소 근처에 있어서 제보할 수 있어요",
-  far: `세종대학교 캠퍼스 안에서 장소 ${PLACE_RADIUS_M}m 이내에 있을 때만 제보할 수 있어요`,
+  far: `장소 ${PLACE_RADIUS_M}m 이내에 있을 때만 제보할 수 있어요`,
   inaccurate: `GPS 정확도가 ${MAX_GPS_ACCURACY_M}m 이내일 때만 제보할 수 있어요`,
   denied: "위치를 확인할 수 없어요. 위치 권한을 허용하고 새로고침해 주세요",
 };
 
-export function ReportForm({ place }: { place: Place }) {
+export function ReportForm({ place, close, saved, initialFloor="", initialFacility="" }: { place: Place; close?:()=>void; saved?:()=>void; initialFloor?:string; initialFacility?:string }) {
+  const [coins,setCoins]=useState<CoinResult|null>(null);
+  const [floor,setFloor]=useState(initialFloor);
+  const [facility,setFacility]=useState(initialFacility);
+  const [note,setNote]=useState("");
+  const [photo,setPhoto]=useState<string>();
+  const [processing,setProcessing]=useState(false);
+  const [minutes,setMinutes]=useState(0);
   const [status, setStatus] = useState<ReportStatus | null>(null);
   const [location, setLocation] = useState<Location>(DEMO_MODE ? "near" : "checking");
   const [position, setPosition] = useState<PositionReading | null>(null);
   const [remaining, setRemaining] = useState<number | null>(null);
   const [limited, setLimited] = useState("");
-  const [coins, setCoins] = useState<CoinResult | null>(null);
   const [phase, setPhase] = useState<"editing" | "sending" | "failed" | "done">("editing");
 
   useEffect(() => {
@@ -66,10 +74,12 @@ export function ReportForm({ place }: { place: Place }) {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!status || location !== "near" || phase === "sending") return;
+    if (processing || !status || location !== "near" || phase === "sending") return;
     setPhase("sending");
     try {
-      setCoins(await addReport({ placeId: place.id, status, location: position ?? undefined }));
+      const reward = await addReport({place, note:note.trim()||undefined,photo,minutes:minutes||undefined,
+        floor:floor||undefined,facility:facility.trim()||undefined,placeId: place.id, status, location: position ?? undefined });
+      setCoins(reward);
       setPhase("done");
     } catch (error) {
       if (error instanceof LimitError) {
@@ -81,7 +91,7 @@ export function ReportForm({ place }: { place: Place }) {
   }
 
   if (phase === "done") {
-    return <ReportDone coins={coins} placeId={place.id} />;
+    return <ReportDone coins={coins} placeId={place.id} onMap={saved}/>;
   }
 
   if (remaining === 0 || limited) {
@@ -111,7 +121,7 @@ export function ReportForm({ place }: { place: Place }) {
   return (
     <main style={{ height: "100%" }}>
       <form className="page" onSubmit={submit}>
-        <Link href={`/place/${place.id}`} className="back" aria-label="뒤로 가기">‹</Link>
+        {close ? <button type="button" className="plainBack" onClick={close}>‹ 돌아가기</button> : <Link href={`/place/${place.id}`} className="back" aria-label="뒤로 가기">‹</Link>}
         <div>
           <p className={styles.placeName}>{place.name}</p>
           <h1 className="title">지금 어떤가요?</h1>
@@ -124,12 +134,24 @@ export function ReportForm({ place }: { place: Place }) {
           <h2 className={styles.heading}>이용할 수 있어요</h2>
           <div className={styles.three}>{CROWD.map(option)}</div>
         </section>
+        {place.id==="dongcheon-gwan-library" && features.floors && <div className="fieldRow">
+          <select aria-label="층" value={floor} onChange={e=>setFloor(e.target.value)}>
+            <option value="">건물 전체</option>
+            {[...new Set(["지하3층","지하2층","지하1층",...Array.from({length:20},(_,i)=>(i+1)+"층"),...(initialFloor?[initialFloor]:[])])].map(f=><option key={f}>{f}</option>)}
+          </select>
+          <input placeholder="세부 시설 (선택)" maxLength={32} value={facility} onChange={e=>setFacility(e.target.value)}/>
+        </div>}
+        <input className="noteInput" value={note} onChange={e=>setNote(e.target.value)} maxLength={120} placeholder="현장 상황을 한 줄로 남겨 주세요 (선택)"/>
+        {features.duration && <label className="fieldRow">유지 시간<select value={minutes} onChange={e=>setMinutes(Number(e.target.value))}>
+          <option value={0}>자동</option>{periods.map(n=><option key={n} value={n}>{n}분</option>)}
+        </select></label>}
+        {features.photos && <Photo change={setPhoto} busy={setProcessing}/>}
         <div className="bottom">
           {remaining !== null && <p className="muted">오늘 남은 비회원 제보 {remaining}/5회</p>}
           <p className="muted" role="status">
             {phase === "failed" ? "제보를 올리지 못했어요. 다시 눌러주세요" : LOCATION_TEXT[location]}
           </p>
-          <button className="primary" disabled={!status || location !== "near" || phase === "sending"}>
+          <button className="primary" disabled={processing || !status || location !== "near" || phase === "sending"}>
             {phase === "sending" ? "올리는 중" : "제보하기"}
           </button>
         </div>

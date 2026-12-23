@@ -72,7 +72,7 @@ export function hasUsableGpsAccuracy(position: PositionReading): boolean {
   );
 }
 
-export function verifyPlaceLocation(position: PositionReading, place: LatLng) {
+export function verifyPlaceLocation(position: PositionReading, place: LatLng & { category?: string }) {
   const campusDistanceMeters = distanceMeters(position, CAMPUS_CENTER);
   const placeDistanceMeters = distanceMeters(position, place);
   const campus = campusDistanceMeters <= CAMPUS_RADIUS_M;
@@ -80,7 +80,7 @@ export function verifyPlaceLocation(position: PositionReading, place: LatLng) {
   const accurate = hasUsableGpsAccuracy(position);
 
   return {
-    allowed: campus && nearPlace && accurate,
+    allowed: (campus || place.category === "restaurant" || place.category === "cafe") && nearPlace && accurate,
     campus,
     nearPlace,
     accurate,

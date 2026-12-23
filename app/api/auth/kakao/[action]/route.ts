@@ -2,7 +2,10 @@ import { randomBytes } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { key, lifetime, seal, sessionName } from "../../session";
 
-const origin = new URL(process.env.KAKAO_ORIGIN || "http://localhost:3000").origin;
+const defaultOrigin = process.env.VERCEL_ENV === "production"
+  ? "https://1223h.vercel.app"
+  : "http://localhost:3000";
+const origin = new URL(process.env.KAKAO_ORIGIN || defaultOrigin).origin;
 const redirect_uri = origin + "/api/auth/kakao/callback";
 const client_id = process.env.KAKAO_REST_API_KEY;
 const client_secret = process.env.KAKAO_CLIENT_SECRET;

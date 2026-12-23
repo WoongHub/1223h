@@ -1,64 +1,77 @@
 "use client";
-
 import Link from "next/link";
-import { CATEGORY_LABEL, STATUS, timeAgo } from "@/lib/status";
+import Image from "next/image";
+import { useState } from "react";
+import { CATEGORY_LABEL, STATUS, timeAgo, conflict } from "@/lib/status";
 import type { Place } from "@/lib/types";
+import { features as f } from "@/lib/features";
 import { useReports } from "@/lib/useReports";
+import { withdraw,updatePlace,type VerifiedReport } from "@/lib/reports";
+import { Icon } from "../map/Icon";
+import { Verification } from "./Verification";
 import styles from "./report.module.css";
 
-export function PlaceDetail({ place }: { place: Place }) {
-  const { reports, error, access } = useReports();
-  const locked = access !== null && !access[place.id];
-  const mine = reports?.filter((r) => r.placeId === place.id) ?? [];
-  const latest = mine[0];
-  const info = latest && STATUS[latest.status];
-  const count = mine.filter((r) => r.status === latest?.status).length;
-
-  return (
-    <main className="page">
-      <Link href="/" className="back" aria-label="지도로 돌아가기">‹</Link>
-      <div>
-        <h1 className="title">{place.name}</h1>
-        <p className="muted">{CATEGORY_LABEL[place.category]}</p>
-      </div>
-
-      {error && <p className="muted">제보를 불러오지 못했어요. 잠시 뒤 다시 시도할게요.</p>}
-      {!error && reports === null && <p className="muted">제보를 불러오는 중이에요.</p>}
-      {reports !== null && locked && (
-        <section>
-          <Link href={`/login?from=/place/${place.id}`} className="primary">로그인하고 실시간 상태 보기</Link>
-          <p className="muted">직접 제보하면 이 장소를 30분간 볼 수 있어요.</p>
+type Props={place:Place; initialFloor?:string; close?:()=>void; compose?:(floor:string,facility:string)=>void};
+export function PlaceDetail({ place,initialFloor="",close,compose }:Props) {
+  const {reports,error,access,extra}=useReports();
+  const [floor,setFloor]=useState(initialFloor);
+  const [facility,setFacility]=useState("");
+  const [issue,setIssue]=useState("");
+  const [confirm,setConfirm]=useState("");
+  const member=access===null, locked=!member && !access?.[place.id];
+  const all=reports?.filter(r=>r.placeId===place.id)??[];
+  const floors=[...new Set([initialFloor,...all.map(r=>r.floor??"")].filter(Boolean))];
+  const onFloor=all.filter(r=>!floor||r.floor===floor);
+  const facilities=[...new Set(onFloor.flatMap(r=>r.facility?[r.facility]:[]))];
+  const mine=onFloor.filter(r=>!facility||facility===r.facility);
+  const latest=mine[0];
+  const info=latest && STATUS[latest.status];
+  const fav=extra.favorites.includes(place.id),watch=extra.watch.includes(place.id),asked=extra.requested.includes(place.id);
+  async function run(fn:Promise<void>){
+    setIssue("");
+    try{await fn;setConfirm("");}catch{setIssue("처리하지 못했어요. 다시 시도해 주세요.");}
+  }
+  const remove=(r:VerifiedReport)=> f.withdraw && r.own && (confirm===r.id?
+    <span><button onClick={()=>run(withdraw(r.id))}>철회 확인</button> <button onClick={()=>setConfirm("")}>취소</button></span>:
+    <button onClick={()=>setConfirm(r.id)}>철회</button>);
+  return <div className="page detail">
+    <div className="line">
+      <div><small>{CATEGORY_LABEL[place.category]}</small><h1 className="title">{place.name}</h1></div>
+      {member&&f.favorites&&<button aria-label="즐겨찾기" aria-pressed={fav} onClick={()=>run(updatePlace("favorite",place,!fav))}><Icon name="star"/></button>}
+      {close?<button aria-label="닫기" onClick={close}><Icon name="close"/></button>:<Link href="/">지도</Link>}
+    </div>
+    {error&&<p>제보를 불러오지 못했어요.</p>}
+    {issue&&<p role="alert">{issue}</p>}
+    {reports && locked && <Link className="primary" href={`/login?from=/place/${place.id}`}>로그인하고 실시간 상태 보기</Link>}
+    {reports && !locked && <>
+      {f.floors && floors.length>0 && <div className="rail">{["",...floors].map(x=><button key={x} aria-pressed={floor===x} onClick={()=>{setFloor(x);setFacility("")}}>{x||"전체 층"}</button>)}</div>}
+      {facilities.length>0 && <div className="rail">{["",...facilities].map(x=><button key={x} aria-pressed={facility===x} onClick={()=>setFacility(x)}>{x||"전체 시설"}</button>)}</div>}
+      {!latest && <p className="muted">아직 유효한 제보가 없어요.</p>}
+      {latest && info && <>
+        <section className={styles.current} style={{background:info.bg,color:info.fg}}>
+          <div className="line"><strong>{info.label}</strong><span>{latest.floor} {latest.facility}</span></div>
+          <span>{timeAgo(latest.confirmedAt??latest.createdAt)} {latest.confirmedAt?"확인":"제보"} · {new Date(latest.expiresAt).toLocaleTimeString("ko-KR",{timeZone:"Asia/Seoul",hour:"2-digit",minute:"2-digit",hourCycle:"h23"})}까지</span>
         </section>
-      )}
-      {reports !== null && !locked && !latest && <p className="muted">아직 제보가 없어요. 첫 제보를 남겨주세요.</p>}
-      {latest && info && (
-        <>
-          <section className={styles.current} style={{ background: info.bg, color: info.fg }}>
-            <strong>{info.label}</strong>
-            <span>{timeAgo(latest.createdAt)} 제보 · 같은 제보 {count}건</span>
-            <small>{info.blocked ? "오늘 자정에 지도에서 사라져요" : "제보 30분 뒤에 지도에서 사라져요"}</small>
-          </section>
-          <section>
-            <h2 className={styles.heading}>최근 제보</h2>
-            <ul className={styles.list}>
-              {mine.map((r) => (
-                <li key={r.id}>
-                  <i style={{ background: STATUS[r.status].bg }} aria-hidden="true" />
-                  <span>
-                    <strong>{STATUS[r.status].label}</strong>
-                    <span className="muted">익명</span>
-                  </span>
-                  <span className="muted">{timeAgo(r.createdAt)}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        </>
-      )}
-
-      <div className="bottom">
-        <Link href={`/report/${place.id}`} className="primary">지금 상태 제보하기</Link>
-      </div>
-    </main>
-  );
+        {f.conflicts&&conflict(mine)&&<p className="warn">제보가 엇갈려요. 현장 확인이 필요합니다.</p>}
+        {latest.note&&<p>{latest.note}</p>}
+        {latest.photo&&<Image width={640} height={400} unoptimized className="evidence" alt="현장 사진" src={"/api/reports?photo="+latest.id}/>}
+        {latest.own&&<div className="line">내 제보{remove(latest)}</div>}
+        {member&&f.verification&&<Verification key={latest.id} report={latest}/>}
+        {f.timeline&&<details><summary>최근 제보 {mine.length}건</summary>
+          {mine.map(r=><div className="record" key={r.id}>
+            <div className="line"><b>{STATUS[r.status].label}</b><small>{r.floor} {r.facility} · {timeAgo(r.createdAt)}</small>{remove(r)}</div>
+            {r.note&&<p>{r.note}</p>}
+            {r.photo&&<a href={"/api/reports?photo="+r.id} target="_blank" rel="noreferrer">사진 보기 ↗</a>}
+          </div>)}
+        </details>}
+      </>}
+      {member && <div className="actions">
+        {f.requests&&<button aria-pressed={asked} onClick={()=>run(updatePlace("request",place,!asked))}>{asked?"요청 취소":"상황 요청"} {extra.requests[place.id]||""}</button>}
+        {f.watch&&<button aria-pressed={watch} onClick={()=>run(updatePlace("watch",place,!watch))}><Icon name="bell"/>{watch?"알림 켜짐":"헛걸음 방지"}</button>}
+      </div>}
+      {(watch||asked)&&<small>웹을 열어 두면 새 제보가 들어올 때 알려드려요.</small>}
+    </>}
+    {compose?<button className="primary" onClick={()=>compose(floor,facility)}>지금 상태 제보하기</button>:
+      <Link href={`/report/${place.id}`} className="primary">지금 상태 제보하기</Link>}
+  </div>
 }
