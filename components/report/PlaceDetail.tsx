@@ -8,6 +8,7 @@ import { features as f } from "@/lib/features";
 import { useReports } from "@/lib/useReports";
 import { withdraw,updatePlace,type VerifiedReport } from "@/lib/reports";
 import { Icon } from "../map/Icon";
+import { PushStatus, usePush } from "../push/PushStatus";
 import { Verification } from "./Verification";
 import styles from "./report.module.css";
 
@@ -18,6 +19,7 @@ export function PlaceDetail({ place,initialFloor="",close,compose }:Props) {
   const [facility,setFacility]=useState("");
   const [issue,setIssue]=useState("");
   const [confirm,setConfirm]=useState("");
+  const push=usePush();
   const member=access===null, locked=!member && !access?.[place.id];
   const all=reports?.filter(r=>r.placeId===place.id)??[];
   const floors=[...new Set([initialFloor,...all.map(r=>r.floor??"")].filter(Boolean))];
@@ -67,9 +69,10 @@ export function PlaceDetail({ place,initialFloor="",close,compose }:Props) {
       </>}
       {member && <div className="actions">
         {f.requests&&<button aria-pressed={asked} onClick={()=>run(updatePlace("request",place,!asked))}>{asked?"요청 취소":"상황 요청"} {extra.requests[place.id]||""}</button>}
-        {f.watch&&<button aria-pressed={watch} onClick={()=>run(updatePlace("watch",place,!watch))}><Icon name="bell"/>{watch?"알림 켜짐":"헛걸음 방지"}</button>}
+        {f.watch&&<button aria-pressed={watch} onClick={()=>{if(!watch&&push.state!=="on")push.turnOn();run(updatePlace("watch",place,!watch))}}><Icon name="bell"/>{watch?"알림 켜짐":"헛걸음 방지"}</button>}
       </div>}
-      {(watch||asked)&&<small>웹을 열어 두면 새 제보가 들어올 때 알려드려요.</small>}
+      {watch&&<PushStatus {...push}/>}
+      {asked&&<small>답이 올라오면 사이트를 열어 둔 동안 알려드려요.</small>}
     </>}
     {compose?<button className="primary" onClick={()=>compose(floor,facility)}>지금 상태 제보하기</button>:
       <Link href={`/report/${place.id}`} className="primary">지금 상태 제보하기</Link>}

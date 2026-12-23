@@ -27,6 +27,7 @@
 - 장소 150m 안에서만 제보할 수 있다. `NEXT_PUBLIC_DEMO_MODE=true`면 제한을 푼다.
 - 로그인은 없고 닉네임(12자까지)만 받는다.
 - 로그인한 사람이 제보하면 10코인을 받는다. 같은 장소는 30분에 한 번만 받는다. 코인 화면은 `components/coin/`, 조회는 `app/api/coins/store.ts`, 지급은 `supabase/schema.sql`의 `add_report`에 있다.
+- "헛걸음 방지"를 켠 장소에 제보가 올라오면 폰 알림을 보낸다. 화면은 `components/push/`, 저장과 전송은 `app/api/push/`, 받는 쪽은 `public/sw.js`에 있다.
 - 택시팟은 이번에 만들지 않는다.
 
 ## 올리기 전에

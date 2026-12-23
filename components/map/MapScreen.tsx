@@ -1,5 +1,6 @@
 "use client";
 import { CoinChip } from "@/components/coin/CoinChip";
+import { syncPush } from "../push/push";
 import Link from "next/link";
 import {useCallback,useEffect,useRef,useState,type CSSProperties} from "react";
 import { PLACES, onCampus, matches, searchParts } from "@/lib/places";
@@ -128,6 +129,7 @@ export function MapScreen({user}:{user:string|null}){
     },{enableHighAccuracy:true,maximumAge:30000});
     return ()=>{alive=false;clearTimeout(slow);navigator.geolocation.clearWatch(id)};
   },[tracking]);
+  useEffect(()=>{syncPush(user!==null).catch(()=>{})},[user]);
   const [toast,say]=useState("");
   const [previous,remember]=useState<Panel>("home");
   const pointer=useRef({start:0,height:0,dragged:false});

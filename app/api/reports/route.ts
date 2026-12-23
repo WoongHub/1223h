@@ -2,9 +2,11 @@ import { awardCoinsInMemory } from "../coins/store";
 import { hasDb, select, updateExpiry } from "../db";
 import { getGuestState, GUEST_DAILY_LIMIT, listReports, saveReport } from "./store";
 import { randomUUID } from "node:crypto";
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { verifyPlaceLocation, type PositionReading } from "@/lib/geo";
 import { currentUserId } from "../auth/session";
+import { notifyWatchers } from "../push/send";
+import { listWatches, setWatch } from "../push/store";
 import { features } from "@/lib/features";
 import { getPlace, validNearby } from "@/lib/places";
 import { STATUS, expiry, periods } from "@/lib/status";
@@ -98,6 +100,7 @@ export async function GET(req: NextRequest) {
     }});
   }
   const me = member ? account(member) : null;
+  if (member && me) me.watch = new Set(await listWatches(member).catch(() => me.watch)); // 알림 표를 못 읽어도 지도는 보여준다.
   const demand: Record<string,number> = {};
   const requested:string[] = [];
   if (member) {
@@ -170,6 +173,7 @@ export async function PUT(req:NextRequest) {
   if(data.action==="watch" || data.action==="favorite"){
     const set=data.action==="watch"?me.watch:me.favorites;
     if(data.enabled) set.add(place.id); else set.delete(place.id);
+    if(data.action==="watch") await setWatch(member,place.id,!!data.enabled);
   } else {
     const table=data.action==="request"?db.requests:db.hits;
     const set=table.get(place.id)??new Map<string,number>();
@@ -269,7 +273,9 @@ export async function POST(req: NextRequest) {
   if(photo) db.photos.set(id,photo);
   db.reports.unshift({id, floor, facility, note, minutes, nickname: "익명", placeId:input.placeId, status:input.status,
     createdAt:now.toISOString(), expiresAt});
-  announce(place,STATUS[input.status as ReportStatus].label,member??undefined,true);
+  const text=STATUS[input.status as ReportStatus].label;
+  announce(place,text,member??undefined,true);
+  after(()=>notifyWatchers(place,[floor,facility,text].filter(Boolean).join(" ")+(note?" · "+note:""),member??undefined));
   return response;
 }
 
