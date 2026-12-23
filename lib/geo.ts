@@ -4,7 +4,7 @@ export type PositionReading = LatLng & { accuracyMeters: number };
 export const CAMPUS_CENTER: LatLng = { lat: 37.5503, lng: 127.0731 };
 export const CAMPUS_RADIUS_M = 500;
 export const REPORT_RADIUS_M = 150;
-export const PLACE_RADIUS_M = 30;
+export const PLACE_RADIUS_M = 50;
 export const MAX_GPS_ACCURACY_M = 50;
 
 

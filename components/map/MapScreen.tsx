@@ -8,7 +8,7 @@ import { CATEGORY_LABEL, STATUS, conflict, timeAgo } from "@/lib/status";
 import type { Place, PlaceCategory } from "@/lib/types";
 import { useReports } from "@/lib/useReports";
 import { updatePlace,withdraw } from "@/lib/reports";
-import { CAMPUS_CENTER, distanceMeters, verifyPlaceLocation, type LatLng, type PositionReading } from "@/lib/geo";
+import { CAMPUS_CENTER, PLACE_RADIUS_M, distanceMeters, verifyPlaceLocation, type LatLng, type PositionReading } from "@/lib/geo";
 import { features as f } from "@/lib/features";
 import { briefing } from "@/lib/briefing";
 import { PlaceDetail } from "../report/PlaceDetail";
@@ -163,7 +163,7 @@ export function MapScreen({user}:{user:string|null}){
     if(nearest.length===1){open(nearest[0],true);return}
     if(nearest.length>1){stopFollow();focusMap(p);setGroup(nearest);set("select");return}
     set("select");
-    say("30m 안에 확인된 장소가 없어요.");
+    say(PLACE_RADIUS_M+"m 안에 확인된 장소가 없어요.");
   }
   function resetMap(){
     home();
