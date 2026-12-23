@@ -10,6 +10,8 @@ import {
   verifyPlaceLocation,
   type PositionReading,
 } from "@/lib/geo";
+import { ReportDone } from "@/components/coin/ReportDone";
+import type { CoinResult } from "@/lib/coins";
 import { addReport, getRemaining, LimitError } from "@/lib/reports";
 import { STATUS } from "@/lib/status";
 import type { Place, ReportStatus } from "@/lib/types";
@@ -33,6 +35,7 @@ export function ReportForm({ place }: { place: Place }) {
   const [position, setPosition] = useState<PositionReading | null>(null);
   const [remaining, setRemaining] = useState<number | null>(null);
   const [limited, setLimited] = useState("");
+  const [coins, setCoins] = useState<CoinResult | null>(null);
   const [phase, setPhase] = useState<"editing" | "sending" | "failed" | "done">("editing");
 
   useEffect(() => {
@@ -66,7 +69,7 @@ export function ReportForm({ place }: { place: Place }) {
     if (!status || location !== "near" || phase === "sending") return;
     setPhase("sending");
     try {
-      await addReport({ placeId: place.id, status, location: position ?? undefined });
+      setCoins(await addReport({ placeId: place.id, status, location: position ?? undefined }));
       setPhase("done");
     } catch (error) {
       if (error instanceof LimitError) {
@@ -78,13 +81,7 @@ export function ReportForm({ place }: { place: Place }) {
   }
 
   if (phase === "done") {
-    return (
-      <main className="page" style={{ justifyContent: "center" }}>
-        <h1 className="title">지도에 올렸어요</h1>
-        <p className="muted">다음 사람은 헛걸음하지 않을 거예요.</p>
-        <Link href="/" className="primary">지도에서 보기</Link>
-      </main>
-    );
+    return <ReportDone coins={coins} placeId={place.id} />;
   }
 
   if (remaining === 0 || limited) {

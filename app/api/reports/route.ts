@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { currentUser } from "../auth/session";
+import { currentUser, currentUserId } from "../auth/session";
+import { awardCoins } from "../coins/store";
 import { DEMO_MODE, verifyPlaceLocation } from "@/lib/geo";
 import { getPlace } from "@/lib/places";
 import { getExpiresAt, STATUS } from "@/lib/status";
@@ -85,9 +86,9 @@ export async function POST(req: NextRequest) {
   if (!DEMO_MODE && (!validLocation || !verifyPlaceLocation(location, place).allowed))
     return new Response(null, {status:403});
 
-  const member = await currentUser();
+  const member = await currentUserId();
   const db = store();
-  const response = NextResponse.json({ok:true}, {status:201});
+  const response = NextResponse.json({ok:true, coins:null}, {status:201});
   if (!member) {
     let id = req.cookies.get(cookie)?.value;
     if (!id || (!db.counts.has(id) && !views.has(id))) {
@@ -115,5 +116,7 @@ export async function POST(req: NextRequest) {
   const now = new Date();
   db.reports.push({id: randomUUID(), nickname: "익명", placeId:input.placeId, status:input.status,
     createdAt:now.toISOString(), expiresAt:getExpiresAt(input.status,now).toISOString()});
+  if (member)
+    return NextResponse.json({ok:true, coins:await awardCoins(member, input.placeId, input.status)}, {status:201});
   return response;
 }

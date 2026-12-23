@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { CoinChip } from "@/components/coin/CoinChip";
 import { PLACES } from "@/lib/places";
 import { CATEGORY_LABEL, STATUS, timeAgo } from "@/lib/status";
 import type { PlaceCategory } from "@/lib/types";
@@ -39,7 +40,7 @@ export function MapScreen({ user }: { user: string | null }) {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
-          {user ? <form action="/api/auth/kakao/logout" method="post"><button className={styles.account} title={user + "님"}>로그아웃</button></form> : <Link className={styles.account} href="/login">로그인</Link>}
+          {user ? <CoinChip /> : <Link className={styles.account} href="/login">로그인</Link>}
           </div>
           <div className={styles.filters}>
             {FILTERS.map((f) => (
