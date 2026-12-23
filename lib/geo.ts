@@ -7,6 +7,7 @@ export const REPORT_RADIUS_M = 150;
 export const PLACE_RADIUS_M = 30;
 export const MAX_GPS_ACCURACY_M = 50;
 
+
 export function distanceMeters(a: LatLng, b: LatLng): number {
   const rad = Math.PI / 180;
   const dLat = (b.lat - a.lat) * rad;
@@ -17,19 +18,20 @@ export function distanceMeters(a: LatLng, b: LatLng): number {
   return 2 * 6_371_000 * Math.asin(Math.sqrt(h));
 }
 
-/** 현재 위치를 가져온다. */
-export function getMyPosition(): Promise<PositionReading> {
+/** 브라우저의 실제 위치만 사용한다. */
+export function getMyPosition(quick=false): Promise<PositionReading> {
   return new Promise((resolve, reject) => {
     if (!navigator.geolocation) {
       reject(new Error("이 브라우저는 위치를 지원하지 않아요"));
       return;
     }
+    const timeout=quick?6000:15000;
     let settled = false;
     const timeoutId = window.setTimeout(() => {
       if (settled) return;
       settled = true;
       reject(new Error("위치 확인 시간이 초과됐어요"));
-    }, 10_000);
+    }, timeout+500);
     navigator.geolocation.getCurrentPosition(
       (p) => {
         if (settled) return;
@@ -47,7 +49,7 @@ export function getMyPosition(): Promise<PositionReading> {
         window.clearTimeout(timeoutId);
         reject(error);
       },
-      { enableHighAccuracy: true, timeout: 10_000 },
+      { enableHighAccuracy: !quick, timeout, maximumAge:quick?30000:5000 },
     );
   });
 }

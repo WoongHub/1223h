@@ -1,13 +1,13 @@
 "use client";
 import { CoinChip } from "@/components/coin/CoinChip";
 import Link from "next/link";
-import {useEffect,useRef,useState} from "react";
-import { PLACES, matches, searchParts } from "@/lib/places";
+import {useCallback,useEffect,useRef,useState} from "react";
+import { PLACES, onCampus, matches, searchParts } from "@/lib/places";
 import { CATEGORY_LABEL, STATUS, conflict, timeAgo } from "@/lib/status";
 import type { Place, PlaceCategory } from "@/lib/types";
 import { useReports } from "@/lib/useReports";
 import { updatePlace,withdraw } from "@/lib/reports";
-import { CAMPUS_CENTER,distanceMeters,getMyPosition,verifyPlaceLocation,type LatLng } from "@/lib/geo";
+import { CAMPUS_CENTER, distanceMeters, verifyPlaceLocation, type LatLng, type PositionReading } from "@/lib/geo";
 import { features as f } from "@/lib/features";
 import { briefing } from "@/lib/briefing";
 import { PlaceDetail } from "../report/PlaceDetail";
@@ -35,35 +35,131 @@ export function MapScreen({user}:{user:string|null}){
   const [place,choose]=useState<Place>();
   const [center,focusMap]=useState<LatLng>();
   const [scope,scopeTo]=useState({floor:"",facility:""});
-  const [expanded,expand]=useState(false);
+  const [trayHeight,resizeTray]=useState<number>();
+  const [following,follow]=useState(false);
+  const followRef=useRef(false);
+  const lastCenter=useRef<LatLng|null>(null);
+  const [location,locate]=useState<LatLng>();
+  const [gpsMessage,gpsStatus]=useState("");
+  const waitingForFix=useRef(false);
+  const lastFix=useRef<{point:PositionReading;time:number}|undefined>(undefined);
+  const [tracking,track]=useState(0);
+  const [locating,setLocating]=useState(false);
+
+  const stopFollow=useCallback(()=>{
+    followRef.current=false;
+    follow(false);
+    waitingForFix.current=false;
+    setLocating(false);
+    gpsStatus("");
+  },[]);
+  useEffect(()=>{if(!following){followRef.current=false;waitingForFix.current=false}},[following]);
+  function findMe(now:number){
+    if(!navigator.geolocation){gpsStatus("위치를 지원하는 브라우저에서 열어 주세요.");return}
+    home();
+    followRef.current=true;
+    follow(true);
+    const fix=lastFix.current;
+    if(fix && now-fix.time<30000){
+      lastCenter.current=fix.point;
+      focusMap({...fix.point});
+      gpsStatus("");
+      return;
+    }
+    waitingForFix.current=true;
+    setLocating(true);
+    gpsStatus("현재 위치를 찾고 있어요…");
+    track(n=>n+1);
+  }
+
+  useEffect(()=>{
+    if(!navigator.geolocation)return;
+    let alive=true;
+    if(!tracking){
+      navigator.permissions?.query({name:"geolocation"}).then(p=>{
+        if(alive && p.state==="granted")track(1);
+      }).catch(()=>{});
+      return ()=>{alive=false};
+    }
+    const slow=window.setTimeout(()=>{
+      if(!waitingForFix.current)return;
+      setLocating(false);
+      gpsStatus("아직 위치 신호가 없어요. 위치 접근을 허용하거나 Safari에서 열어 주세요.");
+    },5000);
+    let precise=false;
+    function receive(p:GeolocationPosition){
+      if(!alive)return;
+      const point={lat:p.coords.latitude,lng:p.coords.longitude,accuracyMeters:p.coords.accuracy};
+      const previous=lastFix.current;
+      if(previous && p.timestamp<previous.time)return;
+      lastFix.current={point,time:p.timestamp};
+      locate(point);
+      clearTimeout(slow);
+      setLocating(false);
+      gpsStatus("");
+      if(followRef.current && (waitingForFix.current || !lastCenter.current || distanceMeters(lastCenter.current,point)>=1)){
+        waitingForFix.current=false;
+        lastCenter.current=point;
+        focusMap(point);
+      }
+    }
+    // 지도 표시용 빠른 좌표와 고정밀 추적을 동시에 시작한다.
+    navigator.geolocation.getCurrentPosition(p=>{
+      if(!precise)receive(p);
+    },()=>{}, {enableHighAccuracy:false,maximumAge:30000,timeout:3500});
+    const id=navigator.geolocation.watchPosition(p=>{precise=true;receive(p)},e=>{
+      if(!alive)return;
+      if(e.code===1){
+        followRef.current=false;follow(false);
+        lastFix.current=undefined;
+        locate(undefined);
+        clearTimeout(slow);
+      }
+      if(!waitingForFix.current)return;
+      setLocating(false);
+      if(e.code===1){
+        waitingForFix.current=false;
+        gpsStatus("브라우저와 기기 설정에서 위치 접근을 허용해 주세요.");
+      }else gpsStatus("위치 신호를 기다리는 중입니다. 기기의 위치 서비스를 확인해 주세요.");
+    },{enableHighAccuracy:true,maximumAge:30000});
+    return ()=>{alive=false;clearTimeout(slow);navigator.geolocation.clearWatch(id)};
+  },[tracking]);
   const [toast,say]=useState("");
   const [previous,remember]=useState<Panel>("home");
-  const pointer=useRef(0);
+  const pointer=useRef({start:0,height:0,dragged:false});
   const {term,floor}=searchParts(query);
   const searching=panel==="search"||panel==="select";
   const sheet=panel==="detail"||panel==="report"||panel==="profile"||panel==="brief";
   const additions=new Map([...extra.places,...remote,...(place?[place]:[])].map(p=>[p.id,p]));
   const places=[...PLACES,...[...additions.values()].filter(p=>p.id.startsWith("kakao-"))];
   const find=(id:string)=>places.find(p=>p.id===id);
-  function home(){setGroup([]);set("home");search("");filterBy("all");expand(false);choose(undefined);results([]);msg("");}
+  function home(){setGroup([]);set("home");search("");filterBy("all");choose(undefined);results([]);msg("");}
+  function reportNearby(now:number){
+    const cached=lastFix.current;
+    if(!cached || now-cached.time>30000){
+      set("select");
+      if(navigator.geolocation)track(n=>n+1);
+      return;
+    }
+    const p=cached.point;
+    const nearest=places.filter(place=>verifyPlaceLocation(p,place).allowed)
+        .sort((a,b)=>distanceMeters(p,a)-distanceMeters(p,b));
+    if(nearest.length===1){open(nearest[0],true);return}
+    if(nearest.length>1){stopFollow();focusMap(p);setGroup(nearest);set("select");return}
+    set("select");
+    say("30m 안에 확인된 장소가 없어요.");
+  }
+  function resetMap(){
+    home();
+    resizeTray(undefined);
+    focusMap(undefined);
+    setLimit(40);
+    say("");
+  }
   function open(p:Place,report=false){
-    setGroup([]);choose(p);focusMap({...p});scopeTo({floor:p.id==="dongcheon-gwan-library"?floor:"",facility:""});
+    follow(false);setGroup([]);choose(p);focusMap({...p});scopeTo({floor:p.id==="dongcheon-gwan-library"?floor:"",facility:""});
     remember(panel);set(report?"report":"detail");
     if(member && f.demand && !report)void updatePlace("hit",p).catch(()=>{});
-  }
-  function locateMe(){
-    getMyPosition().then(p=>{
-      focusMap({...p});
-      const nearest=places
-        .filter(place=>verifyPlaceLocation(p,place).allowed)
-        .sort((a,b)=>distanceMeters(p,a)-distanceMeters(p,b))[0];
-      if(nearest){
-        open(nearest,true);
-        say(`${nearest.name} 근처로 확인됐어요`);
-      }else{
-        say("30m 안의 장소를 찾지 못했어요. 위치 권한과 GPS 정확도를 확인해 주세요.");
-      }
-    },()=>say("위치 권한을 확인해 주세요."));
   }
   useEffect(()=>{
     if(!toast)return;
@@ -87,26 +183,32 @@ export function MapScreen({user}:{user:string|null}){
     return()=>{active=false;clearTimeout(timer)};
   },[term,filter,searching,floor]);
   const activeIds=new Set(reports?.map(r=>r.placeId));
-  const origin=view??CAMPUS_CENTER;
+  const origin=(panel==="select" && location) || view || CAMPUS_CENTER;
   const distance=(p:Place)=>(p.lat-origin.lat)**2+0.63*(p.lng-origin.lng)**2;
   const inView=(p:Place)=>view ? p.lat>=view.south && p.lat<=view.north &&
     p.lng>=view.west && p.lng<=view.east : distance(p)<0.00002;
   const list=places.filter(p=>{
     if(panel==="favorites")return extra.favorites.includes(p.id);
     if(panel==="demand")return !!extra.demand[p.id];
-    if(!searching)return p.category==="campus" || activeIds.has(p.id) || place?.id===p.id;
-    if(filter!=="all" && filter!==p.category)return false;
+    if(!searching)return activeIds.has(p.id) || place?.id===p.id ||
+      (inView(p) && (onCampus(p) || (view?.level??3)<=3));
+    if(filter==="campus" ? !onCampus(p) : filter!=="all" && filter!==p.category)return false;
     if(floor && p.category!=="campus")return false;
-    if(!term)return p.category==="campus" || inView(p);
+    if(!term)return filter==="campus" || inView(p) || (panel==="select" && !!location && distanceMeters(location,p)<=30);
     return matches(p,term,f.aliases)||remote.some(r=>r.id===p.id);
   });
   if(searching)list.sort((a,b)=>distance(a)-distance(b));
   if(panel==="demand") list.sort((a,b)=>extra.demand[b.id]-extra.demand[a.id]);
-  const pins=list.filter(p=>inView(p)||place?.id===p.id||(!searching&&activeIds.has(p.id))).map(p=>{
+  const pins=[];
+  for(const p of list){
+    if(!inView(p)&&place?.id!==p.id&&(searching||!activeIds.has(p.id)))continue;
     const rows=reports?.filter(r=>r.placeId===p.id)??[];
-    return {place:p,report:rows[0],warning:f.conflicts&&conflict(rows),demand:panel==="demand"?extra.demand[p.id]:0,
-      selected:p.id===place?.id,open:()=>open(p,panel==="select")};
-  }).sort((a,b)=>Number(!!b.report)-Number(!!a.report));
+    pins.push({place:p,report:rows[0],warning:f.conflicts&&conflict(rows),demand:panel==="demand"?extra.demand[p.id]:0,
+      edge:view && p.lng<view.west+(view.east-view.west)*0.22?"left":view && p.lng>view.east-(view.east-view.west)*0.22?"right":"center",
+      below:!!view && p.lat>view.north-(view.north-view.south)*0.30,
+      selected:p.id===place?.id,open:()=>open(p,panel==="select")});
+  }
+  pins.sort((a,b)=>Number(!!b.report)-Number(!!a.report));
   const displayed=group.length?group:list;
   const visible=pins.filter(p=>p.report && STATUS[p.report.status].blocked);
   const ranked=briefing(reports??[]);
@@ -121,12 +223,12 @@ export function MapScreen({user}:{user:string|null}){
   const mine=reports?.filter(r=>r.own)??[];
   return <main className={styles.screen}>
     <div className={styles.mapArea}>
-      {key?<KakaoMap appKey={key} pins={pins} center={center} onView={setView} onGroup={rows=>{setLimit(40);setGroup(rows);if(panel!=="select")set("search");expand(true)}}/>:<PreviewMap pins={pins.slice(0,30)}/>}
+      {key?<KakaoMap appKey={key} pins={pins} onPan={stopFollow} dismiss={group.length?resetMap:undefined} location={location} center={center} onView={setView} onGroup={rows=>{stopFollow();setLimit(40);setGroup(rows);if(panel!=="select")set("search")}}/>:<PreviewMap pins={pins.slice(0,30)}/>}
       {!sheet&&<div className={styles.top}>
         <div className="searchBar">
           <Icon name="search"/>
           <input aria-label="장소 검색" placeholder={panel==="select"?"제보할 장소 검색":"어디 가려고 해요?"} value={query}
-            onFocus={()=>{setGroup([]);if(panel!=="select")set("search")}}
+            onFocus={()=>{setGroup([]);if(trayHeight && trayHeight<120)resizeTray(undefined);if(panel!=="select")set("search")}}
             onChange={e=>{setGroup([]);search(e.target.value);results([]);setLimit(40)}}
             onKeyDown={e=>{if(e.key==="Enter"&&list.length)open(list[0],panel==="select")}}/>
           {panel==="home" && member && <CoinChip/>}
@@ -135,7 +237,7 @@ export function MapScreen({user}:{user:string|null}){
         </div>
         <div className={styles.filters}>
           {filters.map(k=><button key={k} aria-pressed={filter===k} onClick={()=>{
-            setGroup([]);filterBy(k);results([]);setLimit(40);if(panel!=="select")set(k==="all"&&!query?"home":"search");
+            setGroup([]);if(trayHeight && trayHeight<120)resizeTray(undefined);filterBy(k);results([]);setLimit(40);if(panel!=="select")set(k==="all"&&!query?"home":"search");
           }}>{k==="all"?"전체":CATEGORY_LABEL[k]}</button>)}
         </div>
       </div>}
@@ -143,16 +245,30 @@ export function MapScreen({user}:{user:string|null}){
     {!sheet&&<div className="mapTools">
       {member&&f.favorites&&<button aria-label="즐겨찾기 지도" aria-pressed={panel==="favorites"} onClick={()=>panel==="favorites"?home():(setGroup([]),set("favorites"))}><Icon name="star"/></button>}
       {member&&f.demand&&<button aria-label="제보 수요 지도" aria-pressed={panel==="demand"} onClick={()=>panel==="demand"?home():(setGroup([]),set("demand"))}><Icon name="request"/></button>}
-      <button aria-label="내 위치" onClick={locateMe}><Icon name="target"/></button>
-      {panel==="home"&&<button className="plus" onClick={()=>set("select")}><Icon name="add"/>제보</button>}
+      <button aria-label="내 위치" aria-pressed={following} onClick={e=>findMe(performance.timeOrigin+e.timeStamp)} disabled={locating} aria-busy={locating}><Icon name="target"/></button>
+      {panel==="home"&&<button className="plus" onClick={e=>{if(trayHeight && trayHeight<120)resizeTray(undefined);reportNearby(performance.timeOrigin+e.timeStamp)}}><Icon name="add"/>제보</button>}
     </div>}
     {!sheet&&member&&extra.notices[0]&&<button className="notice" onClick={()=>set("profile")}><Icon name="bell"/>{extra.notices[0].text}</button>}
     <div className={sheet?"sheetLayer":"trayLayer"}>
-    {sheet&&<button className="shade" aria-label="지도로 돌아가기" onClick={home}/>}
-    <section key={panel} className={sheet?"drawer":"tray"+(expanded?" tall":"")} aria-label="장소 정보">
-      <button className="grip" aria-label={sheet?"닫기":"목록 크기 변경"} onPointerDown={e=>{pointer.current=e.clientY;e.currentTarget.setPointerCapture(e.pointerId)}}
-        onPointerUp={e=>{const dy=e.clientY-pointer.current;if(dy>55&&sheet)home();else if(!sheet&&Math.abs(dy)>20)expand(dy<0);pointer.current=dy}}
-        onClick={e=>{if(e.detail===0||Math.abs(pointer.current)<15){if(sheet)home();else expand(!expanded)}}}><i/></button>
+    {sheet&&<button className="shade" aria-label="지도로 돌아가기" onClick={resetMap}/>}
+    <section key={panel} className={sheet?"drawer":"tray"} aria-label="장소 정보"
+      style={{height:trayHeight??"19dvh"}}>
+      <button className="grip" aria-label="목록 크기 변경"
+        onPointerDown={e=>{
+          pointer.current={start:e.clientY,height:e.currentTarget.parentElement!.offsetHeight,dragged:false};
+          e.currentTarget.setPointerCapture(e.pointerId);
+        }}
+        onPointerMove={e=>{
+          if(!e.currentTarget.hasPointerCapture(e.pointerId))return;
+          const drag=pointer.current,delta=drag.start-e.clientY;
+          if(Math.abs(delta)>4)drag.dragged=true;
+          if(drag.dragged){resizeTray(Math.max(36,Math.min(window.innerHeight*0.8,drag.height+delta)))}
+        }}
+
+        onClick={e=>{
+          if(e.detail && pointer.current.dragged)return;
+          resizeTray(e.currentTarget.parentElement!.offsetHeight>window.innerHeight*0.46?undefined:window.innerHeight*0.65);
+        }}><i/></button>
       {panel==="detail"&&place&&<PlaceDetail key={place.id} place={place} initialFloor={scope.floor} close={home}
         compose={(floor,facility)=>{scopeTo({floor,facility});remember("detail");set("report")}}/>}
       {panel==="report"&&place&&<ReportForm place={place} initialFloor={scope.floor} initialFacility={scope.facility}
@@ -188,6 +304,8 @@ export function MapScreen({user}:{user:string|null}){
       </div>}
     </section>
     </div>
+    {gpsMessage&&!sheet&&<div className="gpsStatus" role="status">{gpsMessage}
+      {!locating&&<button aria-label="위치 안내 닫기" onClick={stopFollow}><Icon name="close"/></button>}</div>}
     {toast&&<div className="toast" role="status">{toast}</div>}
   </main>
 }

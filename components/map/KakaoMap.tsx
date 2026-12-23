@@ -7,6 +7,7 @@ import type {Place} from "@/lib/types";
 import type {Services} from "./search";
 import { CAMPUS_CENTER, distanceMeters, type LatLng } from "@/lib/geo";
 import styles from "./map.module.css";
+import { LocalMap } from "./LocalMap";
 import { Pin, type PinData } from "./Pin";
 
 // 카카오 지도 SDK에서 쓰는 부분만 적은 타입
@@ -23,15 +24,15 @@ type KakaoMapInstance = {
 type KakaoOverlay = { setMap(map: KakaoMapInstance | null): void };
 type KakaoMaps = {
   services: Services;
-  event:{addListener:(map:KakaoMapInstance,event:string,callback:()=>void)=>void;
-    removeListener:(map:KakaoMapInstance,event:string,callback:()=>void)=>void};
+  event:{addListener:(map:KakaoMapInstance,event:string,callback:(e:{latLng:Point})=>void)=>void;
+    removeListener:(map:KakaoMapInstance,event:string,callback:(e:{latLng:Point})=>void)=>void};
   load(callback: () => void): void;
   LatLng: new (lat: number, lng: number) => KakaoLatLng;
   Map: new (el: HTMLElement, options: { center: KakaoLatLng; level: number }) => KakaoMapInstance;
   CustomOverlay: new (options: {
     position: KakaoLatLng;
     content: HTMLElement;
-    yAnchor: number;
+    yAnchor: number; zIndex?:number;
     clickable: boolean;
   }) => KakaoOverlay;
 };
@@ -62,7 +63,7 @@ function loadSdk(appKey: string): Promise<KakaoMaps> {
   return sdk;
 }
 
-export function KakaoMap({ appKey, pins, center, onView, onGroup }: { onGroup:(rows:Place[])=>void; onView:(view:View)=>void; appKey: string; pins: PinData[]; center?:LatLng }) {
+export function KakaoMap({ appKey, pins, center, location, onView, onGroup, dismiss, onPan }: { onPan:()=>void; dismiss?:()=>void; location?:LatLng; onGroup:(rows:Place[])=>void; onView:(view:View)=>void; appKey: string; pins: PinData[]; center?:LatLng }) {
   const [level,setLevel]=useState(3);
   const container = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState<{ maps: KakaoMaps; map: KakaoMapInstance } | null>(null);
@@ -108,28 +109,32 @@ export function KakaoMap({ appKey, pins, center, onView, onGroup }: { onGroup:(r
   },[ready,onView]);
   useEffect(()=>{
     if(!ready||!center)return;
-    ready.map.setLevel(2);
-    ready.map.panTo(new ready.maps.LatLng(center.lat-0.00045,center.lng));
+    if(!("accuracyMeters" in center))ready.map.setLevel(2);
+    ready.map.panTo(new ready.maps.LatLng(center.lat-("accuracyMeters" in center?0:0.00045),center.lng));
   },[ready,center]);
-  const grouped:PinData[]=[];
-  const stacks=new Map<PinData,Place[]>();
-  for(const pin of pins){
-    const near=features.clusters && !pin.selected && grouped.find(g=>!g.selected &&
-      distanceMeters(g.place,pin.place)< 83 * 2**(level-3));
-    if(!near){grouped.push({...pin, showAge: level === 1});continue;}
-    near.group=(near.group??0)+1;
-    if(level===1){
-      const rows=stacks.get(near)??[near.place];
-      rows.push(pin.place);
-      stacks.set(near,rows);
-      near.open=()=>onGroup(rows);
-      continue;
-    }
-    near.open=()=>{
-      ready?.map.setLevel(Math.max(1,level-2));
-      if(ready) ready.map.panTo(new ready.maps.LatLng(near.place.lat,near.place.lng));
+  useEffect(()=>{
+    if(!ready||!location)return;
+    const content=document.createElement("span");
+    content.className=styles.location;
+    content.setAttribute("aria-label","현재 위치");
+    const overlay=new ready.maps.CustomOverlay({content,position:new ready.maps.LatLng(location.lat,location.lng),
+      yAnchor:0.5,zIndex:10,clickable:false});
+    overlay.setMap(ready.map);
+    return ()=>overlay.setMap(null);
+  },[ready,location]);
+  useEffect(()=>{
+    if(!ready)return;
+    const click=({latLng}: {latLng:Point})=>{
+      const point={lat:latLng.getLat(),lng:latLng.getLng()};
+      if(dismiss)dismiss();else tapPlace(pins,point,level,onGroup);
     };
-  }
+    ready.maps.event.addListener(ready.map,"dragstart",onPan);
+    ready.maps.event.addListener(ready.map,"click",click);
+    return ()=>{ready.maps.event.removeListener(ready.map,"dragstart",onPan);ready.maps.event.removeListener(ready.map,"click",click)};
+  },[ready,pins,level,onGroup,dismiss,onPan]);
+  if(process.env.NODE_ENV==="development" && failed)
+    return <LocalMap {...{pins,center,location,onView,onGroup,onPan}} cluster={clusterPins} tap={dismiss??tapPlace}/>;
+  const grouped=clusterPins(pins,level,onGroup);
   return (
     <>
       <div ref={container} className={styles.kakao} />
@@ -151,7 +156,7 @@ function PinOverlay({ maps, map, pin }: { maps: KakaoMaps; map: KakaoMapInstance
     const overlay = new maps.CustomOverlay({
       position: new maps.LatLng(lat, lng),
       content: element,
-      yAnchor: 1,
+      yAnchor: 0.5,
       clickable: true,
     });
     overlay.setMap(map);
@@ -159,4 +164,30 @@ function PinOverlay({ maps, map, pin }: { maps: KakaoMaps; map: KakaoMapInstance
   }, [maps, map, element, lat, lng]);
 
   return createPortal(<Pin {...pin} />, element);
+}
+
+function clusterPins(pins:PinData[],level:number,onGroup:(rows:Place[])=>void){
+  const grouped:PinData[]=[];
+  const stacks=new Map<PinData,Place[]>();
+  for(const pin of pins){
+    const near=features.clusters && !pin.selected && grouped.find(g=>!g.selected &&
+      distanceMeters(g.place,pin.place)< 83 * 2**(level-3));
+    if(!near){grouped.push({...pin, showAge: level === 1});continue;}
+    near.group=(near.group??0)+1;
+    const rows=stacks.get(near)??[near.place];
+    rows.push(pin.place);
+    stacks.set(near,rows);
+    near.open=()=>onGroup(rows);
+  }
+  return grouped;
+}
+
+function tapPlace(pins:PinData[],point:LatLng,level:number,onGroup:(rows:Place[])=>void){
+  const radius=Math.min(40,Math.max(10,16*2**(level-3)));
+  const hits=pins.map(pin=>({pin,d:distanceMeters(point,pin.place)}))
+    .filter(x=>x.d<=radius).sort((a,b)=>a.d-b.d);
+  if(!hits.length)return;
+  const same=hits.filter(x=>x.d-hits[0].d<2);
+  if(same.length>1)onGroup(same.map(x=>x.pin.place));
+  else hits[0].pin.open();
 }

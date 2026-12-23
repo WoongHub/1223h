@@ -58,6 +58,7 @@ for r,address,point in rows:
     lat,lng=point
     if not (37.52<lat<37.58 and 127.05<lng<127.13): continue
     cafe=bool(re.search('카페|까페|커피|다방|찻집|coffee|cafe|스타벅스|투썸플레이스',kind+name,re.I))
+    if name=="오스테리아현": cafe=False
     data[name.replace(' ',''),point]=[r['관리번호'],name,lat,lng,int(cafe)]
 write('gwangjin',sorted(data.values()))
 print(len(data),sum(x[-1] for x in data.values()),len(ring))

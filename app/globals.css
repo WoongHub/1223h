@@ -71,15 +71,15 @@ button svg {flex:none}
 .sheetLayer {position:absolute;inset:0;display:flex;flex-direction:column;z-index:4;background:#162d471f}
 .shade {flex:1;background:transparent;border:0}
 .tray,.drawer {position:relative;display:flex;flex-direction:column;z-index:5;background:white;border-radius:24px 24px 0 0;box-shadow:0 -6px 24px #16304d1a;padding-bottom:env(safe-area-inset-bottom);overflow:hidden}
-.tray{max-height:40dvh;flex:none;margin-top:-10px}
-.tray.tall {height:68dvh;max-height:68dvh}
-.trayBody {overflow:auto;padding:0 20px 14px;overscroll-behavior:contain}
+.tray{min-height:36px;max-height:80dvh;flex:none;margin-top:-10px}
+.tray .grip,.drawer .grip {height:32px;cursor:ns-resize;user-select:none}
+.trayBody {overflow:auto;overflow-anchor:none;padding:0 20px 14px;overscroll-behavior:contain}
 .trayBody h1 {font-size:18px;letter-spacing:-.05em}
 .trayBody p,.detail small,.trayBody>small {color:var(--muted);font-size:13px;line-height:1.55}
 .trayBody p {margin:12px 0}
 .grip {flex:none;width:100%;height:24px;display:grid;place-items:center;background:none;border:0;touch-action:none}
 .grip i {width:42px;height:4px;border-radius:4px;background:#d4dce4}
-.drawer {width:100%;max-height:84dvh;flex-shrink:0}
+.drawer {width:100%;min-height:36px;max-height:80dvh;flex-shrink:0}
 .drawer>main {min-height:0}
 .drawer .page {padding:0 20px 22px;gap:16px;overscroll-behavior:contain}
 .drawer .page>*{flex-shrink:0}
@@ -120,3 +120,9 @@ button svg {flex:none}
 .drawer form.page section button {min-height:66px}
 .drawer form.page section h2 {font-size:14px;line-height:18px;margin-bottom:6px}
 .drawer .detail section small{color:inherit}
+.gpsStatus{position:absolute;top:124px;left:14px;right:14px;z-index:8;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 16px;background:#152736;color:white;border-radius:16px;font-size:14px;line-height:1.5}.gpsStatus button{color:white;background:none;border:none;padding:4px;display:flex}
+
+.drawer>.page,.drawer>main {min-height:0;overflow-y:auto;overscroll-behavior:contain}
+
+.drawer {container-type:size}
+@container (max-height:360px){.drawer form.page .bottom{position:static}}

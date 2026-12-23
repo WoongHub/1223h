@@ -109,25 +109,5 @@ export async function saveReport(
   return { limited: false, coins: userId ? awardCoinsInMemory(userId, placeId, status) : null };
 }
 
-// 아래는 Supabase 키가 없을 때만 쓰는 메모리 저장과 예시 제보. 서버를 끄면 예시로 돌아간다.
-function sample(id: string, placeId: string, status: ReportStatus, minutesAgo: number): StoredReport {
-  const createdAt = new Date(Date.now() - minutesAgo * 60_000);
-  return {
-    id,
-    placeId,
-    status,
-    nickname: "익명",
-    createdAt: createdAt.toISOString(),
-    expiresAt: getExpiresAt(status, createdAt).toISOString(),
-  };
-}
-
 const shared = globalThis as typeof globalThis & { campusReportList?: StoredReport[] };
-const memory = (shared.campusReportList ??= [
-  sample("s1", "cu-student", "sold_out", 12),
-  sample("s2", "cu-student", "sold_out", 18),
-  sample("s3", "emart-yulgok", "unavailable", 35),
-  sample("s4", "cu-ai", "crowd_high", 5),
-  sample("s5", "dongcheon-gwan-library", "crowd_low", 9),
-  sample("s6", "emart-gwang", "crowd_mid", 14),
-]);
+const memory = (shared.campusReportList ??= [] as StoredReport[]);
