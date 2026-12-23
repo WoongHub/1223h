@@ -1,4 +1,6 @@
+import Image from "next/image";
 import Link from "next/link";
+import logo from "./walking-h.png";
 
 const messages = {
   setup: "카카오 로그인 설정이 필요합니다.",
@@ -20,6 +22,13 @@ export default async function Login({searchParams}: {
           <path d="M15 5l-7 7 7 7" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       </Link>
+      <Image
+        src={logo}
+        alt="헛걸음"
+        loading="eager"
+        sizes="(max-width: 400px) 60vw, 240px"
+        style={{ width: "min(240px, 60vw)", height: "auto", justifySelf: "center", marginBottom: 32 }}
+      />
       <form action="/api/auth/kakao/start"><button type="submit" style={{border:0,display:"flex", alignItems:"center", justifyContent:"center", gap:10, width:"min(320px, 84vw)", height:50, background:"#FEE500", color:"#191919", borderRadius:10, fontWeight:600}}>
         <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20">
           <path d="M10 2C5 2 1 5.1 1 9c0 2.5 1.7 4.7 4.4 6L4.3 18.5 9 16h1c5 0 9-3.1 9-7s-4-7-9-7Z"/>
