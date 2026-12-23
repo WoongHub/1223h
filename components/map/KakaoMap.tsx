@@ -197,12 +197,15 @@ function LocationOverlay({ maps, map, location, heading }: { maps: KakaoMaps; ma
   return createPortal(<MyLocationDot heading={heading} />, element);
 }
 
+// 핀을 누르는 영역이 겹치지 않는 간격(픽셀). 확대 단계 3에서 1픽셀이 1m다.
+const PIN_GAP=36;
+
 function clusterPins(pins:PinData[],level:number,onGroup:(rows:Place[])=>void){
   const grouped:PinData[]=[];
   const stacks=new Map<PinData,Place[]>();
   for(const pin of pins){
     const near=features.clusters && !pin.selected && grouped.find(g=>!g.selected &&
-      distanceMeters(g.place,pin.place)< 83 * 2**(level-3));
+      distanceMeters(g.place,pin.place)< PIN_GAP * 2**(level-3));
     if(!near){grouped.push({...pin, showAge: level === 1});continue;}
     near.group=(near.group??0)+1;
     const rows=stacks.get(near)??[near.place];

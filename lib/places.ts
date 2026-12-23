@@ -2,40 +2,35 @@ import type { Place } from "./types";
 import district from "./gwangjin.json";
 import border from "./gwangjin-border.json";
 
-// 세종대 편의시설 안내 기준. 편의점 위치는 해당 건물의 좌표.
+// 세종대 편의시설 안내 기준. 위치는 카카오맵에 등록된 각 매장의 좌표.
 export const PLACES: Place[] = [
-  { id: "cu-student", name: "CU 학생회관 106호", category: "campus", lat: 37.54975, lng: 127.0752 },
-  { id: "cu-ai", name: "CU 대양AI센터 1층", category: "campus", lat: 37.55109, lng: 127.07547 },
-  { id: "emart-gwang", name: "이마트24 광개토관 지하1층", category: "campus", lat: 37.5504008173, lng: 127.0731559797 },
-  { id: "emart-yulgok", name: "이마트24 율곡관 지하1층", category: "campus", lat: 37.55197, lng: 127.07413 },
-  { id: "dongcheon-gwan-library", name: "학술정보원", category: "campus", lat: 37.5517, lng: 127.07448 },
+  { id: "cu-student", name: "CU 학생회관 106호", category: "campus", lat: 37.549629, lng: 127.075153 },
+  { id: "cu-ai", name: "CU 대양AI센터 1층", category: "campus", lat: 37.55092, lng: 127.075505 },
+  { id: "emart-gwang", name: "이마트24 광개토관 지하1층", category: "campus", lat: 37.5503, lng: 127.073179 },
+  { id: "emart-yulgok", name: "이마트24 율곡관 지하1층", category: "campus", lat: 37.551855, lng: 127.074027 },
+  { id: "dongcheon-gwan-library", name: "학술정보원", category: "campus", lat: 37.551664, lng: 127.07436 },
 ];
 
 // https://www.sejong.ac.kr/kor/unilife/amenities.do
-const buildings: Record<string,[number,number]> = {
-  학생회관:[37.54975,127.0752], 광개토관:[37.5504008173,127.0731559797],
-  학술정보원:[37.5517,127.07448], 대양AI센터:[37.55109,127.07547],
-  군자관:[37.54966,127.07388], 진관홀:[37.5509773751,127.0732866848], 김원관:[37.5481858,127.0733982]
-};
 const shops=[
-  ["seasons","계절밥상","군자관","6층","restaurant"],
-  ["jin","진관키친","진관홀","지하1층","restaurant"],
-  ["sandeul","산들푸드","학생회관","지하1층","restaurant"],
-  ["bear","빅베어레스토랑","대양AI센터","2층","restaurant"],
-  ["saigon","미스사이공","학생회관","103호","restaurant"],
-  ["yamsam","얌샘김밥","학생회관","101호","restaurant"],
-  ["tteok","석관동떡볶이","학생회관","105호","restaurant"],
-  ["burger","뉴욕버거","학생회관","102호","restaurant"],
-  ["starbucks","스타벅스 세종대점","학생회관","1층","cafe"],
-  ["dictionary","카페딕셔너리","광개토관","지하1층","cafe"],
-  ["dream","카페드림","학술정보원","2층","cafe"],
-  ["twosome","투썸플레이스","대양AI센터","1층","cafe"],
-  ["compose","컴포즈커피 세종대학교점","김원관","1층","cafe"],
-  ["waffle","와플대학","학생회관","지하1층","cafe"],
-  ["youcan","유캔두잇","광개토관","15층","cafe"],
+  ["seasons","계절밥상","군자관","6층","restaurant",37.549646,127.07384],
+  ["jin","진관키친","진관홀","지하1층","restaurant",37.550883,127.073321],
+  ["sandeul","산들푸드","학생회관","지하1층","restaurant",37.549548,127.075119],
+  ["bear","빅베어레스토랑","대양AI센터","2층","restaurant",37.550949,127.075627],
+  ["saigon","미스사이공","학생회관","103호","restaurant",37.549501,127.075114],
+  ["yamsam","얌샘김밥","학생회관","101호","restaurant",37.549656,127.075249],
+  // 석관동떡볶이는 카카오맵에 없어서 학생회관 좌표를 쓴다.
+  ["tteok","석관동떡볶이","학생회관","105호","restaurant",37.549599,127.075114],
+  ["burger","뉴욕버거","학생회관","102호","restaurant",37.549602,127.075175],
+  ["starbucks","스타벅스 세종대점","학생회관","1층","cafe",37.54942,127.075065],
+  ["dictionary","카페딕셔너리","광개토관","지하1층","cafe",37.550428,127.073264],
+  ["dream","카페드림","학술정보원","2층","cafe",37.551656,127.074383],
+  ["twosome","투썸플레이스","대양AI센터","1층","cafe",37.550868,127.075514],
+  ["compose","컴포즈커피 세종대학교점","김원관","1층","cafe",37.548101,127.07318],
+  ["waffle","와플대학","학생회관","지하1층","cafe",37.549706,127.075198],
+  ["youcan","유캔두잇","광개토관","15층","cafe",37.550143,127.073233],
 ] as const;
-for(const [id,title,building,floor,category] of shops){
-  const [lat,lng]=buildings[building];
+for(const [id,title,building,floor,category,lat,lng] of shops){
   PLACES.push({id:"sejong-"+id,name:title+" · "+building+" "+floor,category,lat,lng});
 }
 export const onCampus=(p:Place)=>p.category==="campus"||p.id.startsWith("sejong-");
