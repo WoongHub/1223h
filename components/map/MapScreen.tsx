@@ -284,7 +284,6 @@ export function MapScreen({user}:{user:string|null}){
       <button aria-label="내 위치" aria-pressed={following} onClick={e=>findMe(performance.timeOrigin+e.timeStamp)} disabled={locating} aria-busy={locating}><Icon name="target"/></button>
       <button className="plus" style={{visibility:panel==="select"?"hidden":undefined}} onClick={e=>{if(trayHeight && trayHeight<120)resizeTray(undefined);reportNearby(performance.timeOrigin+e.timeStamp)}}><Icon name="add"/>제보</button>
     </div>}
-    {!sheet&&member&&extra.notices[0]&&<button className="notice" onClick={profile}><Icon name="bell"/>{extra.notices[0].text}</button>}
     <div className={sheet?"sheetLayer":"trayLayer"}>
     {sheet&&<button className="shade" aria-label="지도로 돌아가기" onClick={resetMap}/>}
     <section data-dragging={dragging} className={sheet?"drawer":"tray"} aria-label="장소 정보"

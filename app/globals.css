@@ -57,7 +57,7 @@ button svg {flex:none}
 .searchBar input {min-width:0;flex:1;font-size:16px;font-weight:550;outline:none;border:0;background:transparent}
 .divider {flex:none;width:1px;height:24px;background:#d5dde4}
 .searchBar:focus-within {outline:2px solid var(--accent)}
-.searchBar button,.mapTools button,.line button,.detail button:not(.primary),.plainBack,.photoInput button,.notice {
+.searchBar button,.mapTools button,.line button,.detail button:not(.primary),.plainBack,.photoInput button {
   display:inline-flex;justify-content:center;align-items:center;gap:5px;border:0;background:#f1f5f9;border-radius:12px;
   padding:0 12px;min-height:40px;font-size:14px;font-weight:650;
 }
@@ -65,10 +65,9 @@ button svg {flex:none}
 .avatar i {position:absolute;top:2px;right:1px;background:#ea4545;border:2px solid white;width:12px;height:12px;border-radius:50%}
 /* 목록 창을 따라가지 않고 오른쪽 아래에 고정. 창이 올라와도 그 위에 떠 있다. */
 .mapTools {position:absolute;z-index:6;display:flex;align-items:flex-end;justify-content:flex-end;flex-direction:column;gap:9px;right:14px;bottom:calc(16px + env(safe-area-inset-bottom))}
-.mapTools button,.notice {box-shadow:0 2px 10px #19293d26;background:#fff;min-width:44px;min-height:44px;flex:none;border-radius:50%;padding:0}
+.mapTools button {box-shadow:0 2px 10px #19293d26;background:#fff;min-width:44px;min-height:44px;flex:none;border-radius:50%;padding:0}
 .mapTools button.plus {border-radius:26px;background:var(--accent);color:white;font-size:16px;padding:0 19px;min-height:50px}
 .mapTools button[aria-pressed=true],.detail button[aria-pressed=true] {background:#e5efff;color:var(--accent);box-shadow:inset 0 0 0 1.5px var(--accent)}
-.notice {position:absolute;top:123px;z-index:4;left:14px;color:var(--accent);border-radius:14px;padding:8px 12px;max-width:78%;font-size:13px}
 .trayLayer {display:contents}
 .sheetLayer {position:absolute;inset:0;display:flex;flex-direction:column;z-index:4;background:#162d471f}
 .shade {flex:1;background:transparent;border:0}
