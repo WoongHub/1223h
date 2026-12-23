@@ -1,7 +1,7 @@
 "use client";
 import { CoinChip } from "@/components/coin/CoinChip";
 import Link from "next/link";
-import {useCallback,useEffect,useRef,useState} from "react";
+import {useCallback,useEffect,useRef,useState,type CSSProperties} from "react";
 import { PLACES, onCampus, matches, searchParts } from "@/lib/places";
 import { CATEGORY_LABEL, STATUS, conflict, timeAgo } from "@/lib/status";
 import type { Place, PlaceCategory } from "@/lib/types";
@@ -47,6 +47,9 @@ export function MapScreen({user}:{user:string|null}){
   const [tracking,track]=useState(0);
   const [locating,setLocating]=useState(false);
   const {heading,askHeading}=useHeading();
+  const tray=useRef<HTMLElement>(null);
+  // 목록 창이 지도를 덮은 높이(px). 지도 아래 26px은 원래 비어 있다.
+  const covered=useCallback(()=>Math.max(0,(tray.current?.offsetHeight??0)-26),[]);
 
   const stopFollow=useCallback(()=>{
     followRef.current=false;
@@ -224,9 +227,9 @@ export function MapScreen({user}:{user:string|null}){
     </button>
   }
   const mine=reports?.filter(r=>r.own)??[];
-  return <main className={styles.screen}>
+  return <main className={styles.screen} style={{"--tray":trayHeight?trayHeight+"px":"19dvh"} as CSSProperties}>
     <div className={styles.mapArea}>
-      {key?<KakaoMap appKey={key} pins={pins} onPan={stopFollow} dismiss={group.length?resetMap:undefined} location={location} heading={heading} center={center} onView={setView} onGroup={rows=>{stopFollow();setLimit(40);setGroup(rows);if(panel!=="select")set("search")}}/>:<PreviewMap pins={pins.slice(0,30)}/>}
+      {key?<KakaoMap appKey={key} pins={pins} onPan={stopFollow} dismiss={group.length?resetMap:undefined} location={location} heading={heading} covered={covered} center={center} onView={setView} onGroup={rows=>{stopFollow();setLimit(40);setGroup(rows);if(panel!=="select")set("search")}}/>:<PreviewMap pins={pins.slice(0,30)}/>}
       {!sheet&&<div className={styles.top}>
         <div className="searchBar">
           <Icon name="search"/>
@@ -254,7 +257,7 @@ export function MapScreen({user}:{user:string|null}){
     {!sheet&&member&&extra.notices[0]&&<button className="notice" onClick={()=>set("profile")}><Icon name="bell"/>{extra.notices[0].text}</button>}
     <div className={sheet?"sheetLayer":"trayLayer"}>
     {sheet&&<button className="shade" aria-label="지도로 돌아가기" onClick={resetMap}/>}
-    <section key={panel} className={sheet?"drawer":"tray"} aria-label="장소 정보"
+    <section key={panel} ref={tray} className={sheet?"drawer":"tray"} aria-label="장소 정보"
       style={{height:trayHeight??"19dvh"}}>
       <button className="grip" aria-label="목록 크기 변경"
         onPointerDown={e=>{

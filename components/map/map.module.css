@@ -1,6 +1,9 @@
-.screen { height: 100%; display: flex; flex-direction: column; }
-.mapArea { position: relative; flex: 1; min-height: 0; overflow: hidden; isolation: isolate; }
+.screen { height: 100%; display: flex; flex-direction: column; justify-content: flex-end; }
+/* 지도는 목록 창이 가장 작을 때(36px, 10px 겹침)의 크기로 고정하고, 목록 창이 그 위를 덮는다. */
+.mapArea { --covered: clamp(0px, var(--tray) - 26px, 65dvh); position: absolute; inset: 0 0 26px; overflow: hidden; isolation: isolate; }
 .kakao, .preview { position: absolute; inset: 0; }
+/* 카카오 로고와 축척이 목록 창에 가리지 않게 올린다. */
+.sdk > div:nth-child(2) { transform: translateY(calc(-1 * var(--covered))); }
 .preview {
   background:
     linear-gradient(#fff, #fff) 50% 0 / 14px 100% no-repeat,
@@ -8,7 +11,7 @@
     var(--ground);
 }
 .previewPin { position: absolute; transform: translate(-50%, -50%); }
-.previewNote { position: absolute; left: 0; right: 0; bottom: 8px; text-align: center; font-size: 12px; color: var(--muted); }
+.previewNote { position: absolute; left: 0; right: 0; bottom: calc(8px + var(--covered)); text-align: center; font-size: 12px; color: var(--muted); }
 .mapError { position: absolute; left: 16px; right: 16px; top: 45%; padding: 14px 16px; border-radius: 12px; background: #fff; font-size: 14px; line-height: 1.5; }
 
 .top { position: absolute; z-index: 2; left: 16px; right: 16px; top: 16px; display: flex; flex-direction: column; gap: 10px; }

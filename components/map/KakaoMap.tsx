@@ -64,7 +64,7 @@ function loadSdk(appKey: string): Promise<KakaoMaps> {
   return sdk;
 }
 
-export function KakaoMap({ appKey, pins, center, location, heading, onView, onGroup, dismiss, onPan }: { heading:number|null; onPan:()=>void; dismiss?:()=>void; location?:LatLng; onGroup:(rows:Place[])=>void; onView:(view:View)=>void; appKey: string; pins: PinData[]; center?:LatLng }) {
+export function KakaoMap({ appKey, pins, center, location, heading, covered, onView, onGroup, dismiss, onPan }: { covered:()=>number; heading:number|null; onPan:()=>void; dismiss?:()=>void; location?:LatLng; onGroup:(rows:Place[])=>void; onView:(view:View)=>void; appKey: string; pins: PinData[]; center?:LatLng }) {
   const [level,setLevel]=useState(3);
   const container = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState<{ maps: KakaoMaps; map: KakaoMapInstance } | null>(null);
@@ -91,7 +91,7 @@ export function KakaoMap({ appKey, pins, center, location, heading, onView, onGr
       const bounds=ready.map.getBounds(), sw=bounds.getSouthWest(), ne=bounds.getNorthEast();
       const point=ready.map.getCenter();
       onView({south:sw.getLat(),west:sw.getLng(),north:ne.getLat(),east:ne.getLng(),
-        lat:point.getLat(),lng:point.getLng(),level:ready.map.getLevel()});
+        lat:point.getLat()+hiddenLat(ready.map,container.current,covered()),lng:point.getLng(),level:ready.map.getLevel()});
     };
     const observer=new ResizeObserver(()=>{
       ready.map.relayout();
@@ -107,12 +107,13 @@ export function KakaoMap({ appKey, pins, center, location, heading, onView, onGr
       ready.maps.event.removeListener(ready.map,"zoom_changed",changed);
       ready.maps.event.removeListener(ready.map,"idle",idle);
     };
-  },[ready,onView]);
+  },[ready,onView,covered]);
   useEffect(()=>{
     if(!ready||!center)return;
     if(!("accuracyMeters" in center))ready.map.setLevel(2);
-    ready.map.panTo(new ready.maps.LatLng(center.lat-("accuracyMeters" in center?0:0.00045),center.lng));
-  },[ready,center]);
+    const shift="accuracyMeters" in center?hiddenLat(ready.map,container.current,covered()):0.00045;
+    ready.map.panTo(new ready.maps.LatLng(center.lat-shift,center.lng));
+  },[ready,center,covered]);
   useEffect(()=>{
     if(!ready)return;
     const click=({latLng}: {latLng:Point})=>{
@@ -124,11 +125,11 @@ export function KakaoMap({ appKey, pins, center, location, heading, onView, onGr
     return ()=>{ready.maps.event.removeListener(ready.map,"dragstart",onPan);ready.maps.event.removeListener(ready.map,"click",click)};
   },[ready,pins,level,onGroup,dismiss,onPan]);
   if(process.env.NODE_ENV==="development" && failed)
-    return <LocalMap {...{pins,center,location,heading,onView,onGroup,onPan}} cluster={clusterPins} tap={dismiss??tapPlace}/>;
+    return <LocalMap {...{pins,center,location,heading,covered,onView,onGroup,onPan}} cluster={clusterPins} tap={dismiss??tapPlace}/>;
   const grouped=clusterPins(pins,level,onGroup);
   return (
     <>
-      <div ref={container} className={styles.kakao} />
+      <div ref={container} className={`${styles.kakao} ${styles.sdk}`} />
       {failed && (
         <p className={styles.mapError}>
           지도를 불러오지 못했어요. 카카오 앱의 JavaScript SDK 도메인에 지금 주소가 등록됐는지 확인하세요.
@@ -156,6 +157,14 @@ function PinOverlay({ maps, map, pin }: { maps: KakaoMaps; map: KakaoMapInstance
   }, [maps, map, element, lat, lng]);
 
   return createPortal(<Pin {...pin} />, element);
+}
+
+/** 목록 창에 가린 만큼, 보이는 부분의 가운데와 지도 가운데의 위도 차이 */
+function hiddenLat(map: KakaoMapInstance, element: HTMLElement | null, hidden: number): number {
+  if (!element?.clientHeight) return 0;
+  const bounds = map.getBounds();
+  const span = bounds.getNorthEast().getLat() - bounds.getSouthWest().getLat();
+  return (span * hidden) / 2 / element.clientHeight;
 }
 
 function LocationOverlay({ maps, map, location, heading }: { maps: KakaoMaps; map: KakaoMapInstance; location: LatLng; heading: number | null }) {

@@ -15,11 +15,11 @@ function unproject(x:number,y:number,size:number){
   return {lng:x/size*360-180,lat:Math.atan(Math.sinh(Math.PI*(1-2*y/size)))/rad};
 }
 type Props={
-  onPan:()=>void; pins:PinData[];center?:LatLng;location?:LatLng;heading:number|null;tap:(pins:PinData[],p:LatLng,level:number,group:Props["onGroup"])=>void;onView:(view:View)=>void;onGroup:(places:Place[])=>void;
+  onPan:()=>void; pins:PinData[];center?:LatLng;location?:LatLng;heading:number|null;covered:()=>number;tap:(pins:PinData[],p:LatLng,level:number,group:Props["onGroup"])=>void;onView:(view:View)=>void;onGroup:(places:Place[])=>void;
   cluster:(pins:PinData[],level:number,group:Props["onGroup"])=>PinData[];
 };
 
-export function LocalMap({pins,center,location,heading,onView,onGroup,onPan,cluster,tap}:Props){
+export function LocalMap({pins,center,location,heading,covered,onView,onGroup,onPan,cluster,tap}:Props){
   const root=useRef<HTMLDivElement>(null);
   const start=useRef<Point|null>(null);
   const drag=useRef<Point|null>(null);
@@ -28,6 +28,8 @@ export function LocalMap({pins,center,location,heading,onView,onGroup,onPan,clus
   const [zoom,setZoom]=useState(17);
   const size=256*2**zoom;
   const {width,height}=bounds;
+  const latestSize=useRef(size);
+  useEffect(()=>{latestSize.current=size},[size]);
   const {x,y}=project(pos,size);
   const left=x-width/2,top=y-height/2;
   function change(delta:number){setZoom(z=>Math.max(13,Math.min(19,z+delta)))}
@@ -48,9 +50,9 @@ export function LocalMap({pins,center,location,heading,onView,onGroup,onPan,clus
   },[]);
   useEffect(()=>{
     if(!center)return;
-    const frame=requestAnimationFrame(()=>{move({lat:center.lat-("accuracyMeters" in center?0:0.00045),lng:center.lng});if(!("accuracyMeters" in center))setZoom(18)});
+    const frame=requestAnimationFrame(()=>{const s=latestSize.current,p=project(center,s);move("accuracyMeters" in center?unproject(p.x,p.y+covered()/2,s):{lat:center.lat-0.00045,lng:center.lng});if(!("accuracyMeters" in center))setZoom(18)});
     return ()=>cancelAnimationFrame(frame);
-  },[center]);
+  },[center,covered]);
   useEffect(()=>{
     if(!width||!height)return;
     const a=unproject(left,top,size),b=unproject(left+width,top+height,size);
@@ -92,9 +94,9 @@ export function LocalMap({pins,center,location,heading,onView,onGroup,onPan,clus
       return <div key={pin.place.id} className={styles.previewPin} style={{left:pt.x-left,top:pt.y-top}}><Pin {...pin}/></div>;
     })}
     {dot&&<div style={{position:"absolute",left:dot.x-left,top:dot.y-top}}><MyLocationDot heading={heading}/></div>}
-    <div style={{position:"absolute",left:14,bottom:30,display:"grid",borderRadius:12,overflow:"hidden",background:"white",boxShadow:"0 2px 8px #0002"}}>
+    <div style={{position:"absolute",left:14,bottom:"calc(30px + var(--covered))",display:"grid",borderRadius:12,overflow:"hidden",background:"white",boxShadow:"0 2px 8px #0002"}}>
       {[1,-1].map(d=><button key={d} aria-label={d===1?"지도 확대":"지도 축소"} onClick={()=>change(d)} style={{width:40,height:40,fontSize:22}}>{d===1?"+":"−"}</button>)}
     </div>
-    <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" style={{position:"absolute",bottom:0,left:0,background:"white",fontSize:11,padding:"2px 5px"}}>© OpenStreetMap contributors</a>
+    <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" style={{position:"absolute",bottom:"var(--covered)",left:0,background:"white",fontSize:11,padding:"2px 5px"}}>© OpenStreetMap contributors</a>
   </div>;
 }
