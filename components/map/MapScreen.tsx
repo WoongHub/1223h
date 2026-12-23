@@ -238,30 +238,29 @@ export function MapScreen({user}:{user:string|null}){
   return <main className={styles.screen} data-dragging={dragging} style={{"--tray":trayHeight?trayHeight+"px":"19dvh"} as CSSProperties}>
     <div className={styles.mapArea}>
       {key?<KakaoMap appKey={key} pins={pins} onPan={stopFollow} dismiss={group.length?resetMap:undefined} location={location} heading={heading} trayHeight={trayHeight} center={center} onView={setView} onGroup={rows=>{stopFollow();setLimit(40);setGroup(rows);raise("group");resizeTray(window.innerHeight*0.8);if(panel!=="select")set("search")}}/>:<PreviewMap pins={pins.slice(0,30)}/>}
-      {!sheet&&<div className={styles.top}>
-        <div className="searchBar">
-          <Icon name="search"/>
-          <input aria-label="장소 검색" placeholder={panel==="select"?"제보할 장소 검색":"어디 가려고 해요?"} value={query}
-            onFocus={()=>{setGroup([]);if(trayHeight && trayHeight<120)resizeTray(undefined);if(panel!=="select")set("search")}}
-            onChange={e=>{setGroup([]);search(e.target.value);results([]);setLimit(40)}}
-            onKeyDown={e=>{if(e.key==="Enter"&&list.length)open(list[0],panel==="select")}}/>
-          {panel==="home" && member && <CoinChip/>}
-          {panel==="home"?<button aria-label="내 정보" className="avatar" onClick={()=>set("profile")}><Icon name="user"/>{extra.notices.length>0&&<i/>}</button>:
-            <button aria-label="검색 닫기" onClick={home}><Icon name="close"/></button>}
-        </div>
-        <div className={styles.filters}>
-          {filters.map(k=><button key={k} aria-pressed={filter===k} onClick={()=>{
-            setGroup([]);if(trayHeight && trayHeight<120)resizeTray(undefined);filterBy(k);results([]);setLimit(40);if(panel!=="select")set(k==="all"&&!query?"home":"search");
-          }}>{k==="all"?"전체":CATEGORY_LABEL[k]}</button>)}
-        </div>
+    </div>
+    <div className={styles.top}>
+      <div className="searchBar">
+        <Icon name="search"/>
+        <input aria-label="장소 검색" placeholder={panel==="select"?"제보할 장소 검색":"어디 가려고 해요?"} value={query}
+          onFocus={()=>{if(sheet)home();setGroup([]);if(trayHeight && trayHeight<120)resizeTray(undefined);if(panel!=="select")set("search")}}
+          onChange={e=>{setGroup([]);search(e.target.value);results([]);setLimit(40)}}
+          onKeyDown={e=>{if(e.key==="Enter"&&list.length)open(list[0],panel==="select")}}/>
+        {member && <CoinChip/>}
+        <button aria-label="내 정보" className="avatar" onClick={()=>set("profile")}><Icon name="user"/>{extra.notices.length>0&&<i/>}</button>
+      </div>
+      {!sheet&&<div className={styles.filters}>
+        {filters.map(k=><button key={k} aria-pressed={filter===k} onClick={()=>{
+          setGroup([]);if(trayHeight && trayHeight<120)resizeTray(undefined);filterBy(k);results([]);setLimit(40);if(panel!=="select")set(k==="all"&&!query?"home":"search");
+        }}>{k==="all"?"전체":CATEGORY_LABEL[k]}</button>)}
       </div>}
     </div>
-    {!sheet&&<div className="mapTools">
+    <div className="mapTools" inert={sheet}>
       {member&&f.favorites&&<button aria-label="즐겨찾기 지도" aria-pressed={panel==="favorites"} onClick={()=>panel==="favorites"?home():(setGroup([]),set("favorites"))}><Icon name="star"/></button>}
       {member&&f.demand&&<button aria-label="제보 수요 지도" aria-pressed={panel==="demand"} onClick={()=>panel==="demand"?home():(setGroup([]),set("demand"))}><Icon name="request"/></button>}
       <button aria-label="내 위치" aria-pressed={following} onClick={e=>findMe(performance.timeOrigin+e.timeStamp)} disabled={locating} aria-busy={locating}><Icon name="target"/></button>
-      {panel==="home"&&<button className="plus" onClick={e=>{if(trayHeight && trayHeight<120)resizeTray(undefined);reportNearby(performance.timeOrigin+e.timeStamp)}}><Icon name="add"/>제보</button>}
-    </div>}
+      <button className="plus" style={{visibility:panel==="select"?"hidden":undefined}} onClick={e=>{if(trayHeight && trayHeight<120)resizeTray(undefined);reportNearby(performance.timeOrigin+e.timeStamp)}}><Icon name="add"/>제보</button>
+    </div>
     {!sheet&&member&&extra.notices[0]&&<button className="notice" onClick={()=>set("profile")}><Icon name="bell"/>{extra.notices[0].text}</button>}
     <div className={sheet?"sheetLayer":"trayLayer"}>
     {sheet&&<button className="shade" aria-label="지도로 돌아가기" onClick={resetMap}/>}
@@ -311,7 +310,8 @@ export function MapScreen({user}:{user:string|null}){
         {error?<p>제보를 불러오지 못했어요.</p>:panel==="home"&&!member?
           <><Link className="line" href="/login"><b>로그인하고 실시간 상태 보기</b><Icon name="arrow"/></Link>
           <small>직접 제보한 장소는 30분 동안 볼 수 있어요.</small></>:
-          <div className="line"><h1>{title}</h1>{panel==="home"&&f.briefing&&<button className="brief" onClick={()=>set("brief")}>브리핑 <Icon name="arrow"/></button>}</div>}
+          <div className="line"><h1>{title}</h1>{panel==="home"?f.briefing&&<button className="brief" onClick={()=>set("brief")}>브리핑 <Icon name="arrow"/></button>:
+            <button aria-label="목록 닫기" onClick={home}><Icon name="close"/></button>}</div>}
         {panel==="demand"&&<small>최근 30분간 요청 3점, 정보 없는 장소 조회 1점</small>}
         {panel==="home"?(visible.length?visible.map(x=>row(x.place)):member&&<p>현재 이용 제한 제보가 없어요.</p>):
           displayed.length?<>{displayed.slice(0,limit).map(row)}

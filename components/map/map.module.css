@@ -26,7 +26,7 @@
 .badge { flex: none; padding: 5px 10px; border-radius: 6px; font-size: 13px; font-weight: 700; }
 .account { display:grid; place-items:center; white-space:nowrap; background:white; font-size:14px; font-weight:600; height:52px; border:0; border-radius:12px; padding:0 14px; box-shadow:0 2px 10px rgb(20 32 43 / 0.14); }
 .screen {position:relative;isolation:isolate;}
-.top {top:max(14px,env(safe-area-inset-top));left:14px;right:14px;pointer-events:none}
+.top {z-index:6;top:max(14px,env(safe-area-inset-top));left:14px;right:14px;pointer-events:none}
 .top>*{pointer-events:auto}
 .pin {display:grid;place-items:center;width:36px;height:36px;padding:0;border:0;background:none;cursor:pointer;position:relative}
 .pin span {display:grid;place-items:center;width:22px;height:22px;border:2px solid white;border-radius:50%;background:#5c7491;color:white;box-shadow:0 1px 4px #19355242;font-size:12px;font-weight:750}
