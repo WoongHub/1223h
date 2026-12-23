@@ -133,7 +133,7 @@ export function MapScreen({user}:{user:string|null}){
   const [toast,say]=useState("");
   const [previous,remember]=useState<Panel>("home");
   const pointer=useRef({start:0,height:0,dragged:false});
-  // 장소를 눌러 목록 창을 최대로 올린 상태면 그 장소, 겹친 장소들을 누른 상태면 "group"
+  // 장소를 눌러 목록 창을 최대로 올린 상태면 그 장소, 장소 없이 올린 상태(겹친 장소 목록, 내 정보)면 "group"
   const [raised,raise]=useState<Place|"group">();
   const {term,floor}=searchParts(query);
   const searching=panel==="search"||panel==="select";
@@ -142,6 +142,7 @@ export function MapScreen({user}:{user:string|null}){
   const places=[...PLACES,...[...additions.values()].filter(p=>p.id.startsWith("kakao-"))];
   const find=(id:string)=>places.find(p=>p.id===id);
   function home(){setGroup([]);set("home");search("");filterBy("all");choose(undefined);results([]);msg("");lower();}
+  function profile(){raise(raised??"group");resizeTray(window.innerHeight*0.8);set("profile")}
   // 창을 원래 높이로 내리고, 보던 장소가 검색창에 가리지 않게 다시 가운데로 맞춘다.
   function lower(){
     if(!raised)return;
@@ -249,7 +250,7 @@ export function MapScreen({user}:{user:string|null}){
           onChange={e=>{setGroup([]);search(e.target.value);results([]);setLimit(40)}}
           onKeyDown={e=>{if(e.key==="Enter"&&list.length)open(list[0],panel==="select")}}/>
         {member && <><span className="divider" aria-hidden="true"/><CoinChip/></>}
-        <button aria-label="내 정보" className="avatar" onClick={()=>set("profile")}><Icon name="user"/>{extra.notices.length>0&&<i/>}</button>
+        <button aria-label="내 정보" className="avatar" onClick={profile}><Icon name="user"/>{extra.notices.length>0&&<i/>}</button>
       </div>
       {!sheet&&<div className={styles.filters}>
         {filters.map(k=><button key={k} aria-pressed={filter===k} onClick={()=>{
@@ -263,7 +264,7 @@ export function MapScreen({user}:{user:string|null}){
       <button aria-label="내 위치" aria-pressed={following} onClick={e=>findMe(performance.timeOrigin+e.timeStamp)} disabled={locating} aria-busy={locating}><Icon name="target"/></button>
       <button className="plus" style={{visibility:panel==="select"?"hidden":undefined}} onClick={e=>{if(trayHeight && trayHeight<120)resizeTray(undefined);reportNearby(performance.timeOrigin+e.timeStamp)}}><Icon name="add"/>제보</button>
     </div>}
-    {!sheet&&member&&extra.notices[0]&&<button className="notice" onClick={()=>set("profile")}><Icon name="bell"/>{extra.notices[0].text}</button>}
+    {!sheet&&member&&extra.notices[0]&&<button className="notice" onClick={profile}><Icon name="bell"/>{extra.notices[0].text}</button>}
     <div className={sheet?"sheetLayer":"trayLayer"}>
     {sheet&&<button className="shade" aria-label="지도로 돌아가기" onClick={resetMap}/>}
     <section data-dragging={dragging} className={sheet?"drawer":"tray"} aria-label="장소 정보"
