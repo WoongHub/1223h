@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from "react";
 import {CAMPUS_CENTER,type LatLng} from "@/lib/geo";
 import type {Place} from "@/lib/types";
 import type {View} from "./KakaoMap";
+import {MyLocationDot} from "./MyLocationDot";
 import {Pin,type PinData} from "./Pin";
 import styles from "./map.module.css";
 
@@ -14,11 +15,11 @@ function unproject(x:number,y:number,size:number){
   return {lng:x/size*360-180,lat:Math.atan(Math.sinh(Math.PI*(1-2*y/size)))/rad};
 }
 type Props={
-  onPan:()=>void; pins:PinData[];center?:LatLng;location?:LatLng;tap:(pins:PinData[],p:LatLng,level:number,group:Props["onGroup"])=>void;onView:(view:View)=>void;onGroup:(places:Place[])=>void;
+  onPan:()=>void; pins:PinData[];center?:LatLng;location?:LatLng;heading:number|null;tap:(pins:PinData[],p:LatLng,level:number,group:Props["onGroup"])=>void;onView:(view:View)=>void;onGroup:(places:Place[])=>void;
   cluster:(pins:PinData[],level:number,group:Props["onGroup"])=>PinData[];
 };
 
-export function LocalMap({pins,center,location,onView,onGroup,onPan,cluster,tap}:Props){
+export function LocalMap({pins,center,location,heading,onView,onGroup,onPan,cluster,tap}:Props){
   const root=useRef<HTMLDivElement>(null);
   const start=useRef<Point|null>(null);
   const drag=useRef<Point|null>(null);
@@ -90,7 +91,7 @@ export function LocalMap({pins,center,location,onView,onGroup,onPan,cluster,tap}
       const pt=project(pin.place,size);
       return <div key={pin.place.id} className={styles.previewPin} style={{left:pt.x-left,top:pt.y-top}}><Pin {...pin}/></div>;
     })}
-    {dot&&<span aria-label="현재 위치" className={styles.location} style={{position:"absolute",left:dot.x-left,top:dot.y-top,transform:"translate(-50%,-50%)"}}/>}
+    {dot&&<div style={{position:"absolute",left:dot.x-left,top:dot.y-top}}><MyLocationDot heading={heading}/></div>}
     <div style={{position:"absolute",left:14,bottom:30,display:"grid",borderRadius:12,overflow:"hidden",background:"white",boxShadow:"0 2px 8px #0002"}}>
       {[1,-1].map(d=><button key={d} aria-label={d===1?"지도 확대":"지도 축소"} onClick={()=>change(d)} style={{width:40,height:40,fontSize:22}}>{d===1?"+":"−"}</button>)}
     </div>

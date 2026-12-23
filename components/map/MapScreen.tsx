@@ -17,6 +17,7 @@ import { Icon } from "./Icon";
 import { nearby } from "./search";
 import styles from "./map.module.css";
 import { PreviewMap } from "./PreviewMap";
+import { useHeading } from "./useHeading";
 
 const key=process.env.NEXT_PUBLIC_KAKAO_MAP_KEY;
 const filters:("all"|PlaceCategory)[]=["all","campus","restaurant","cafe"];
@@ -45,6 +46,7 @@ export function MapScreen({user}:{user:string|null}){
   const lastFix=useRef<{point:PositionReading;time:number}|undefined>(undefined);
   const [tracking,track]=useState(0);
   const [locating,setLocating]=useState(false);
+  const {heading,askHeading}=useHeading();
 
   const stopFollow=useCallback(()=>{
     followRef.current=false;
@@ -55,6 +57,7 @@ export function MapScreen({user}:{user:string|null}){
   },[]);
   useEffect(()=>{if(!following){followRef.current=false;waitingForFix.current=false}},[following]);
   function findMe(now:number){
+    askHeading();
     if(!navigator.geolocation){gpsStatus("위치를 지원하는 브라우저에서 열어 주세요.");return}
     home();
     followRef.current=true;
@@ -223,7 +226,7 @@ export function MapScreen({user}:{user:string|null}){
   const mine=reports?.filter(r=>r.own)??[];
   return <main className={styles.screen}>
     <div className={styles.mapArea}>
-      {key?<KakaoMap appKey={key} pins={pins} onPan={stopFollow} dismiss={group.length?resetMap:undefined} location={location} center={center} onView={setView} onGroup={rows=>{stopFollow();setLimit(40);setGroup(rows);if(panel!=="select")set("search")}}/>:<PreviewMap pins={pins.slice(0,30)}/>}
+      {key?<KakaoMap appKey={key} pins={pins} onPan={stopFollow} dismiss={group.length?resetMap:undefined} location={location} heading={heading} center={center} onView={setView} onGroup={rows=>{stopFollow();setLimit(40);setGroup(rows);if(panel!=="select")set("search")}}/>:<PreviewMap pins={pins.slice(0,30)}/>}
       {!sheet&&<div className={styles.top}>
         <div className="searchBar">
           <Icon name="search"/>

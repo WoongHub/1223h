@@ -8,6 +8,7 @@ import type {Services} from "./search";
 import { CAMPUS_CENTER, distanceMeters, type LatLng } from "@/lib/geo";
 import styles from "./map.module.css";
 import { LocalMap } from "./LocalMap";
+import { MyLocationDot } from "./MyLocationDot";
 import { Pin, type PinData } from "./Pin";
 
 // 카카오 지도 SDK에서 쓰는 부분만 적은 타입
@@ -63,7 +64,7 @@ function loadSdk(appKey: string): Promise<KakaoMaps> {
   return sdk;
 }
 
-export function KakaoMap({ appKey, pins, center, location, onView, onGroup, dismiss, onPan }: { onPan:()=>void; dismiss?:()=>void; location?:LatLng; onGroup:(rows:Place[])=>void; onView:(view:View)=>void; appKey: string; pins: PinData[]; center?:LatLng }) {
+export function KakaoMap({ appKey, pins, center, location, heading, onView, onGroup, dismiss, onPan }: { heading:number|null; onPan:()=>void; dismiss?:()=>void; location?:LatLng; onGroup:(rows:Place[])=>void; onView:(view:View)=>void; appKey: string; pins: PinData[]; center?:LatLng }) {
   const [level,setLevel]=useState(3);
   const container = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState<{ maps: KakaoMaps; map: KakaoMapInstance } | null>(null);
@@ -113,16 +114,6 @@ export function KakaoMap({ appKey, pins, center, location, onView, onGroup, dism
     ready.map.panTo(new ready.maps.LatLng(center.lat-("accuracyMeters" in center?0:0.00045),center.lng));
   },[ready,center]);
   useEffect(()=>{
-    if(!ready||!location)return;
-    const content=document.createElement("span");
-    content.className=styles.location;
-    content.setAttribute("aria-label","현재 위치");
-    const overlay=new ready.maps.CustomOverlay({content,position:new ready.maps.LatLng(location.lat,location.lng),
-      yAnchor:0.5,zIndex:10,clickable:false});
-    overlay.setMap(ready.map);
-    return ()=>overlay.setMap(null);
-  },[ready,location]);
-  useEffect(()=>{
     if(!ready)return;
     const click=({latLng}: {latLng:Point})=>{
       const point={lat:latLng.getLat(),lng:latLng.getLng()};
@@ -133,7 +124,7 @@ export function KakaoMap({ appKey, pins, center, location, onView, onGroup, dism
     return ()=>{ready.maps.event.removeListener(ready.map,"dragstart",onPan);ready.maps.event.removeListener(ready.map,"click",click)};
   },[ready,pins,level,onGroup,dismiss,onPan]);
   if(process.env.NODE_ENV==="development" && failed)
-    return <LocalMap {...{pins,center,location,onView,onGroup,onPan}} cluster={clusterPins} tap={dismiss??tapPlace}/>;
+    return <LocalMap {...{pins,center,location,heading,onView,onGroup,onPan}} cluster={clusterPins} tap={dismiss??tapPlace}/>;
   const grouped=clusterPins(pins,level,onGroup);
   return (
     <>
@@ -144,6 +135,7 @@ export function KakaoMap({ appKey, pins, center, location, onView, onGroup, dism
         </p>
       )}
       {ready && grouped.map((pin) => <PinOverlay key={pin.place.id} {...ready} pin={pin} />)}
+      {ready && location && <LocationOverlay {...ready} location={location} heading={heading} />}
     </>
   );
 }
@@ -164,6 +156,25 @@ function PinOverlay({ maps, map, pin }: { maps: KakaoMaps; map: KakaoMapInstance
   }, [maps, map, element, lat, lng]);
 
   return createPortal(<Pin {...pin} />, element);
+}
+
+function LocationOverlay({ maps, map, location, heading }: { maps: KakaoMaps; map: KakaoMapInstance; location: LatLng; heading: number | null }) {
+  const [element] = useState(() => document.createElement("div"));
+  const { lat, lng } = location;
+
+  useEffect(() => {
+    const overlay = new maps.CustomOverlay({
+      position: new maps.LatLng(lat, lng),
+      content: element,
+      yAnchor: 0.5,
+      zIndex: 10,
+      clickable: false,
+    });
+    overlay.setMap(map);
+    return () => overlay.setMap(null);
+  }, [maps, map, element, lat, lng]);
+
+  return createPortal(<MyLocationDot heading={heading} />, element);
 }
 
 function clusterPins(pins:PinData[],level:number,onGroup:(rows:Place[])=>void){
