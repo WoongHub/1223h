@@ -3,7 +3,8 @@
 .mapArea { --covered: max(0px, var(--tray) - 26px); position: absolute; inset: 0 0 26px; overflow: hidden; isolation: isolate; }
 .kakao, .preview { position: absolute; inset: 0; }
 /* 카카오 로고와 축척이 목록 창에 가리지 않게 올린다. */
-.sdk > div:nth-child(2) { transform: translateY(calc(-1 * var(--covered))); }
+.sdk > div:nth-child(2) { transform: translateY(calc(-1 * var(--covered))); transition: transform var(--slide); }
+.screen[data-dragging=true] .sdk > div:nth-child(2) { transition: none; }
 .preview {
   background:
     linear-gradient(#fff, #fff) 50% 0 / 14px 100% no-repeat,

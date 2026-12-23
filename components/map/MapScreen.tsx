@@ -47,9 +47,7 @@ export function MapScreen({user}:{user:string|null}){
   const [tracking,track]=useState(0);
   const [locating,setLocating]=useState(false);
   const {heading,askHeading}=useHeading();
-  const tray=useRef<HTMLElement>(null);
-  // 목록 창이 지도를 덮은 높이(px). 지도 아래 26px은 원래 비어 있다.
-  const covered=useCallback(()=>Math.max(0,(tray.current?.offsetHeight??0)-26),[]);
+  const [dragging,drags]=useState(false);
 
   const stopFollow=useCallback(()=>{
     followRef.current=false;
@@ -237,9 +235,9 @@ export function MapScreen({user}:{user:string|null}){
     </button>
   }
   const mine=reports?.filter(r=>r.own)??[];
-  return <main className={styles.screen} style={{"--tray":trayHeight?trayHeight+"px":"19dvh"} as CSSProperties}>
+  return <main className={styles.screen} data-dragging={dragging} style={{"--tray":trayHeight?trayHeight+"px":"19dvh"} as CSSProperties}>
     <div className={styles.mapArea}>
-      {key?<KakaoMap appKey={key} pins={pins} onPan={stopFollow} dismiss={group.length?resetMap:undefined} location={location} heading={heading} covered={covered} center={center} onView={setView} onGroup={rows=>{stopFollow();setLimit(40);setGroup(rows);raise("group");resizeTray(window.innerHeight*0.8);if(panel!=="select")set("search")}}/>:<PreviewMap pins={pins.slice(0,30)}/>}
+      {key?<KakaoMap appKey={key} pins={pins} onPan={stopFollow} dismiss={group.length?resetMap:undefined} location={location} heading={heading} trayHeight={trayHeight} center={center} onView={setView} onGroup={rows=>{stopFollow();setLimit(40);setGroup(rows);raise("group");resizeTray(window.innerHeight*0.8);if(panel!=="select")set("search")}}/>:<PreviewMap pins={pins.slice(0,30)}/>}
       {!sheet&&<div className={styles.top}>
         <div className="searchBar">
           <Icon name="search"/>
@@ -267,7 +265,7 @@ export function MapScreen({user}:{user:string|null}){
     {!sheet&&member&&extra.notices[0]&&<button className="notice" onClick={()=>set("profile")}><Icon name="bell"/>{extra.notices[0].text}</button>}
     <div className={sheet?"sheetLayer":"trayLayer"}>
     {sheet&&<button className="shade" aria-label="지도로 돌아가기" onClick={resetMap}/>}
-    <section key={panel} ref={tray} className={sheet?"drawer":"tray"} aria-label="장소 정보"
+    <section data-dragging={dragging} className={sheet?"drawer":"tray"} aria-label="장소 정보"
       style={{height:trayHeight??"19dvh"}}>
       <button className="grip" aria-label="목록 크기 변경"
         onPointerDown={e=>{
@@ -277,10 +275,11 @@ export function MapScreen({user}:{user:string|null}){
         onPointerMove={e=>{
           if(!e.currentTarget.hasPointerCapture(e.pointerId))return;
           const drag=pointer.current,delta=drag.start-e.clientY;
-          if(Math.abs(delta)>4)drag.dragged=true;
+          if(Math.abs(delta)>4){drag.dragged=true;drags(true)}
           if(drag.dragged){resizeTray(Math.max(36,Math.min(window.innerHeight*0.8,drag.height+delta)))}
         }}
 
+        onLostPointerCapture={()=>drags(false)}
         onClick={e=>{
           if(e.detail && pointer.current.dragged)return;
           resizeTray(e.currentTarget.parentElement!.offsetHeight>window.innerHeight*0.46?undefined:window.innerHeight*0.65);
@@ -308,7 +307,7 @@ export function MapScreen({user}:{user:string|null}){
         <small>최근 제보에서 확인 수와 관련 키워드를 반영해 골랐어요.</small>
         {ranked.map(r=>{const p=find(r.placeId);return p&&<div key={p.id}>{row(p)}{r.note&&<p>{r.note}</p>}</div>})}
       </div>}
-      {!sheet&&<div className="trayBody">
+      {!sheet&&<div key={panel} className="trayBody">
         {error?<p>제보를 불러오지 못했어요.</p>:panel==="home"&&!member?
           <><Link className="line" href="/login"><b>로그인하고 실시간 상태 보기</b><Icon name="arrow"/></Link>
           <small>직접 제보한 장소는 30분 동안 볼 수 있어요.</small></>:

@@ -4,6 +4,7 @@ import type {Place} from "@/lib/types";
 import type {View} from "./KakaoMap";
 import {MyLocationDot} from "./MyLocationDot";
 import {Pin,type PinData} from "./Pin";
+import {useCovered} from "./useCovered";
 import styles from "./map.module.css";
 
 type Point={x:number;y:number};
@@ -15,12 +16,13 @@ function unproject(x:number,y:number,size:number){
   return {lng:x/size*360-180,lat:Math.atan(Math.sinh(Math.PI*(1-2*y/size)))/rad};
 }
 type Props={
-  onPan:()=>void; pins:PinData[];center?:LatLng;location?:LatLng;heading:number|null;covered:()=>number;tap:(pins:PinData[],p:LatLng,level:number,group:Props["onGroup"])=>void;onView:(view:View)=>void;onGroup:(places:Place[])=>void;
+  onPan:()=>void; pins:PinData[];center?:LatLng;location?:LatLng;heading:number|null;trayHeight?:number;tap:(pins:PinData[],p:LatLng,level:number,group:Props["onGroup"])=>void;onView:(view:View)=>void;onGroup:(places:Place[])=>void;
   cluster:(pins:PinData[],level:number,group:Props["onGroup"])=>PinData[];
 };
 
-export function LocalMap({pins,center,location,heading,covered,onView,onGroup,onPan,cluster,tap}:Props){
+export function LocalMap({pins,center,location,heading,trayHeight,onView,onGroup,onPan,cluster,tap}:Props){
   const root=useRef<HTMLDivElement>(null);
+  const covered=useCovered(trayHeight);
   const start=useRef<Point|null>(null);
   const drag=useRef<Point|null>(null);
   const [bounds,resize]=useState({width:0,height:0});

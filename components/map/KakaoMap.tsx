@@ -10,6 +10,7 @@ import styles from "./map.module.css";
 import { LocalMap } from "./LocalMap";
 import { MyLocationDot } from "./MyLocationDot";
 import { Pin, type PinData } from "./Pin";
+import { useCovered } from "./useCovered";
 
 // 카카오 지도 SDK에서 쓰는 부분만 적은 타입
 type KakaoLatLng = object;
@@ -43,6 +44,9 @@ declare global {
   }
 }
 
+/** 목록 창이 움직이는 시간. app/globals.css 의 --slide(0.36초)보다 조금 길게. */
+const SLIDE_MS = 380;
+
 let sdk: Promise<KakaoMaps> | null = null;
 
 function loadSdk(appKey: string): Promise<KakaoMaps> {
@@ -64,9 +68,10 @@ function loadSdk(appKey: string): Promise<KakaoMaps> {
   return sdk;
 }
 
-export function KakaoMap({ appKey, pins, center, location, heading, covered, onView, onGroup, dismiss, onPan }: { covered:()=>number; heading:number|null; onPan:()=>void; dismiss?:()=>void; location?:LatLng; onGroup:(rows:Place[])=>void; onView:(view:View)=>void; appKey: string; pins: PinData[]; center?:LatLng }) {
+export function KakaoMap({ appKey, pins, center, location, heading, trayHeight, onView, onGroup, dismiss, onPan }: { trayHeight?:number; heading:number|null; onPan:()=>void; dismiss?:()=>void; location?:LatLng; onGroup:(rows:Place[])=>void; onView:(view:View)=>void; appKey: string; pins: PinData[]; center?:LatLng }) {
   const [level,setLevel]=useState(3);
   const container = useRef<HTMLDivElement>(null);
+  const covered=useCovered(trayHeight);
   const [ready, setReady] = useState<{ maps: KakaoMaps; map: KakaoMapInstance } | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -110,9 +115,15 @@ export function KakaoMap({ appKey, pins, center, location, heading, covered, onV
   },[ready,onView,covered]);
   useEffect(()=>{
     if(!ready||!center)return;
-    if(!("accuracyMeters" in center))ready.map.setLevel(2);
-    const shift=hiddenLat(ready.map,container.current,covered());
-    ready.map.panTo(new ready.maps.LatLng(center.lat-shift,center.lng));
+    const move=()=>{
+      if(!("accuracyMeters" in center))ready.map.setLevel(2);
+      const shift=hiddenLat(ready.map,container.current,covered());
+      ready.map.panTo(new ready.maps.LatLng(center.lat-shift,center.lng));
+    };
+    // 확대와 창 움직임이 겹치면 화면이 멈칫해서, 장소로 갈 때는 창이 다 움직인 뒤에 지도를 옮긴다.
+    if("accuracyMeters" in center){move();return}
+    const timer=setTimeout(move,SLIDE_MS);
+    return ()=>clearTimeout(timer);
   },[ready,center,covered]);
   useEffect(()=>{
     if(!ready)return;
@@ -125,7 +136,7 @@ export function KakaoMap({ appKey, pins, center, location, heading, covered, onV
     return ()=>{ready.maps.event.removeListener(ready.map,"dragstart",onPan);ready.maps.event.removeListener(ready.map,"click",click)};
   },[ready,pins,level,onGroup,dismiss,onPan]);
   if(process.env.NODE_ENV==="development" && failed)
-    return <LocalMap {...{pins,center,location,heading,covered,onView,onGroup,onPan}} cluster={clusterPins} tap={dismiss??tapPlace}/>;
+    return <LocalMap {...{pins,center,location,heading,trayHeight,onView,onGroup,onPan}} cluster={clusterPins} tap={dismiss??tapPlace}/>;
   const grouped=clusterPins(pins,level,onGroup);
   return (
     <>

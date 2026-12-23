@@ -126,3 +126,11 @@ button svg {flex:none}
 
 .drawer {container-type:size}
 @container (max-height:360px){.drawer form.page .bottom{position:static}}
+
+/* 목록 창이 미끄러지듯 움직인다. 손으로 끄는 동안에는 바로 따라오게 끈다. */
+:root {--slide:.36s cubic-bezier(.22,.8,.24,1)}
+.tray,.drawer {transition:height var(--slide)}
+.tray[data-dragging=true],.drawer[data-dragging=true] {transition:none}
+.sheetLayer {animation:dim .36s ease-out}
+@keyframes dim {from {background:transparent}}
+@media (prefers-reduced-motion:reduce) {:root {--slide:0s} .sheetLayer {animation:none}}
