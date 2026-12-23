@@ -1,7 +1,11 @@
 export type LatLng = { lat: number; lng: number };
+export type PositionReading = LatLng & { accuracyMeters: number };
 
 export const CAMPUS_CENTER: LatLng = { lat: 37.5503, lng: 127.0731 };
+export const CAMPUS_RADIUS_M = 500;
 export const REPORT_RADIUS_M = 150;
+export const PLACE_RADIUS_M = 30;
+export const MAX_GPS_ACCURACY_M = 50;
 export const DEMO_MODE = process.env.NEXT_PUBLIC_DEMO_MODE === "true";
 
 export function distanceMeters(a: LatLng, b: LatLng): number {
@@ -15,17 +19,58 @@ export function distanceMeters(a: LatLng, b: LatLng): number {
 }
 
 /** 현재 위치. 시연 모드면 학교 위치를 돌려준다. */
-export function getMyPosition(): Promise<LatLng> {
-  if (DEMO_MODE) return Promise.resolve(CAMPUS_CENTER);
+export function getMyPosition(): Promise<PositionReading> {
+  if (DEMO_MODE) {
+    return Promise.resolve({ ...CAMPUS_CENTER, accuracyMeters: 0 });
+  }
   return new Promise((resolve, reject) => {
     if (!navigator.geolocation) {
       reject(new Error("이 브라우저는 위치를 지원하지 않아요"));
       return;
     }
     navigator.geolocation.getCurrentPosition(
-      (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude }),
+      (p) =>
+        resolve({
+          lat: p.coords.latitude,
+          lng: p.coords.longitude,
+          accuracyMeters: p.coords.accuracy,
+        }),
       reject,
       { enableHighAccuracy: true, timeout: 10_000 },
     );
   });
+}
+
+export function isWithinCampus(position: LatLng): boolean {
+  return distanceMeters(position, CAMPUS_CENTER) <= CAMPUS_RADIUS_M;
+}
+
+export function isNearPlace(position: LatLng, place: LatLng): boolean {
+  return distanceMeters(position, place) <= PLACE_RADIUS_M;
+}
+
+export function hasUsableGpsAccuracy(position: PositionReading): boolean {
+  return (
+    Number.isFinite(position.accuracyMeters) &&
+    position.accuracyMeters >= 0 &&
+    position.accuracyMeters <= MAX_GPS_ACCURACY_M
+  );
+}
+
+export function verifyPlaceLocation(position: PositionReading, place: LatLng) {
+  const campusDistanceMeters = distanceMeters(position, CAMPUS_CENTER);
+  const placeDistanceMeters = distanceMeters(position, place);
+  const campus = campusDistanceMeters <= CAMPUS_RADIUS_M;
+  const nearPlace = placeDistanceMeters <= PLACE_RADIUS_M;
+  const accurate = hasUsableGpsAccuracy(position);
+
+  return {
+    allowed: campus && nearPlace && accurate,
+    campus,
+    nearPlace,
+    accurate,
+    campusDistanceMeters,
+    placeDistanceMeters,
+    accuracyMeters: position.accuracyMeters,
+  };
 }
