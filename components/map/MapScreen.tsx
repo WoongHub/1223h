@@ -21,6 +21,8 @@ import { PreviewMap } from "./PreviewMap";
 import { useHeading } from "./useHeading";
 
 const key=process.env.NEXT_PUBLIC_KAKAO_MAP_KEY;
+/** 로그인했을 때 오른쪽 버튼 네 개가 차지하는 높이(px). 버튼이 숨은 화면에서 쓴다. */
+const TOOLS_HEIGHT=225;
 const filters:("all"|PlaceCategory)[]=["all","campus","restaurant","cafe"];
 type Panel="home"|"search"|"select"|"detail"|"report"|"profile"|"brief"|"favorites"|"demand";
 export function MapScreen({user}:{user:string|null}){
@@ -172,6 +174,12 @@ export function MapScreen({user}:{user:string|null}){
     setLimit(40);
     say("");
   }
+  // 장소나 내 정보 창을 오른쪽 버튼 높이까지 끌어내리면 지도를 누른 것처럼 닫는다. 쓰던 제보는 지우지 않는다.
+  function letGo(sheet:HTMLElement){
+    if(panel!=="detail"&&panel!=="profile"&&!group.length)return;
+    const tools=document.querySelector(".mapTools")?.getBoundingClientRect().top;
+    if(sheet.getBoundingClientRect().top>=(tools??window.innerHeight-TOOLS_HEIGHT))resetMap();
+  }
   function open(p:Place,report=false){
     follow(false);setGroup([]);choose(p);focusMap({...p});scopeTo({floor:p.id==="dongcheon-gwan-library"?floor:"",facility:""});
     raise(p);resizeTray(window.innerHeight*0.8);
@@ -281,7 +289,7 @@ export function MapScreen({user}:{user:string|null}){
           if(drag.dragged){resizeTray(Math.max(36,Math.min(window.innerHeight*0.8,drag.height+delta)))}
         }}
 
-        onLostPointerCapture={()=>drags(false)}
+        onLostPointerCapture={e=>{drags(false);if(pointer.current.dragged)letGo(e.currentTarget.parentElement!)}}
         onClick={e=>{
           if(e.detail && pointer.current.dragged)return;
           resizeTray(e.currentTarget.parentElement!.offsetHeight>window.innerHeight*0.46?undefined:window.innerHeight*0.65);
